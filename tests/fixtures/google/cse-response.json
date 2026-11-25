@@ -1,0 +1,14 @@
+{
+  "items": [
+    {
+      "link": "https://acme-fintech.example.com/careers",
+      "title": "Careers at Acme Fintech",
+      "snippet": "We're hiring a Fintech Backend Intern in Bangalore."
+    },
+    {
+      "link": "https://acme-fintech.example.com/about",
+      "title": "About Acme Fintech",
+      "snippet": "Acme Fintech is a payments company."
+    }
+  ]
+}

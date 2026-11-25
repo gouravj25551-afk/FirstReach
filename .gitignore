@@ -15,6 +15,9 @@ dist/
 *.db
 data/
 
+# Claude Code <-> pipeline queue (runtime request/response files, never source)
+.queue/
+
 # Logs
 *.log
 npm-debug.log*

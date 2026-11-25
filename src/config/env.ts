@@ -9,14 +9,26 @@ const optionalString = () =>
 const envSchema = z.object({
   PORT: z.coerce.number().int().positive().default(3000),
 
-  AI_PROVIDER: z.enum(['anthropic']).default('anthropic'),
+  AI_PROVIDER: z.enum(['anthropic', 'claude-code']).default('anthropic'),
   AI_MODEL: z.string().min(1).default('claude-sonnet-4-5'),
   AI_API_KEY: optionalString(),
   AI_MODEL_EXTRACT: optionalString(),
   AI_MODEL_DRAFT: optionalString(),
 
+  // Only used when AI_PROVIDER=claude-code: where request/response files are
+  // exchanged with the /niche-* skills, and how long the pipeline waits.
+  AI_QUEUE_DIR: z.string().min(1).default('.queue'),
+  AI_QUEUE_TIMEOUT_MS: z.coerce
+    .number()
+    .int()
+    .positive()
+    .default(15 * 60 * 1000),
+  AI_QUEUE_POLL_INTERVAL_MS: z.coerce.number().int().positive().default(2000),
+
   MAX_PAGES_PER_RUN: z.coerce.number().int().positive().default(25),
   MAX_SEARCHES_PER_RUN: z.coerce.number().int().positive().default(5),
+
+  DB_PATH: z.string().min(1).default('./data/niche-outreach.sqlite'),
 
   GOOGLE_SEARCH_API_KEY: optionalString(),
   GOOGLE_SEARCH_ENGINE_ID: optionalString(),

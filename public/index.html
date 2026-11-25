@@ -3,9 +3,91 @@
   <head>
     <meta charset="utf-8" />
     <title>niche-outreach</title>
+    <style>
+      body {
+        font-family: system-ui, sans-serif;
+        max-width: 860px;
+        margin: 2rem auto;
+        padding: 0 1rem;
+        color: #1a1a1a;
+      }
+      form {
+        display: flex;
+        gap: 0.5rem;
+        flex-wrap: wrap;
+      }
+      input {
+        flex: 1;
+        min-width: 180px;
+        padding: 0.5rem;
+        font-size: 1rem;
+      }
+      button {
+        padding: 0.5rem 1rem;
+        font-size: 1rem;
+        cursor: pointer;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        margin-top: 1.5rem;
+      }
+      th,
+      td {
+        text-align: left;
+        padding: 0.5rem;
+        border-bottom: 1px solid #ddd;
+        vertical-align: top;
+      }
+      .muted {
+        color: #666;
+        font-size: 0.9rem;
+      }
+      .tag {
+        display: inline-block;
+        font-size: 0.75rem;
+        padding: 0.1rem 0.4rem;
+        border-radius: 3px;
+        background: #eee;
+        margin-left: 0.3rem;
+      }
+      #status {
+        margin-top: 1rem;
+      }
+      #error {
+        color: #b00020;
+      }
+    </style>
   </head>
   <body>
     <h1>niche-outreach</h1>
-    <p>v0.1 under construction. The search page lands in Phase 1.</p>
+    <p class="muted">
+      Enter a niche and a location. The tool plans search queries, searches, reads candidate pages,
+      extracts roles, verifies apply links, and stores results below — nothing is ever emailed
+      without separate, explicit approval.
+    </p>
+
+    <form id="search-form">
+      <input id="niche" type="text" placeholder="e.g. fintech internships" required />
+      <input id="location" type="text" placeholder="e.g. Bangalore" required />
+      <button type="submit">Search</button>
+    </form>
+
+    <div id="status"></div>
+    <div id="error"></div>
+    <table id="results" hidden>
+      <thead>
+        <tr>
+          <th>Company</th>
+          <th>Role</th>
+          <th>Location</th>
+          <th>Apply</th>
+          <th>Source</th>
+        </tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+
+    <script src="/app.js"></script>
   </body>
 </html>
