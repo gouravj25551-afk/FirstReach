@@ -1,0 +1,52 @@
+import 'dotenv/config';
+import { z } from 'zod';
+
+// .env files commonly leave unset keys as `KEY=`, which dotenv loads as ''.
+// Treat that the same as "not set" instead of failing min-length checks.
+const optionalString = () =>
+  z.preprocess((value) => (value === '' ? undefined : value), z.string().min(1).optional());
+
+const envSchema = z.object({
+  PORT: z.coerce.number().int().positive().default(3000),
+
+  AI_PROVIDER: z.enum(['anthropic']).default('anthropic'),
+  AI_MODEL: z.string().min(1).default('claude-sonnet-4-5'),
+  AI_API_KEY: optionalString(),
+  AI_MODEL_EXTRACT: optionalString(),
+  AI_MODEL_DRAFT: optionalString(),
+
+  MAX_PAGES_PER_RUN: z.coerce.number().int().positive().default(25),
+  MAX_SEARCHES_PER_RUN: z.coerce.number().int().positive().default(5),
+
+  GOOGLE_SEARCH_API_KEY: optionalString(),
+  GOOGLE_SEARCH_ENGINE_ID: optionalString(),
+
+  GMAIL_CLIENT_ID: optionalString(),
+  GMAIL_CLIENT_SECRET: optionalString(),
+  GMAIL_REDIRECT_URI: optionalString(),
+  GMAIL_REFRESH_TOKEN: optionalString(),
+
+  SMTP_HOST: optionalString(),
+  SMTP_PORT: z.coerce.number().int().positive().default(587),
+  SMTP_USER: optionalString(),
+  SMTP_PASS: optionalString(),
+
+  DAILY_SEND_CAP: z.coerce.number().int().positive().default(20),
+});
+
+export type Env = z.infer<typeof envSchema>;
+
+/**
+ * Parses and validates process.env. Throws with a readable message (never
+ * logging secret values) if required config is missing or malformed.
+ */
+export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
+  const result = envSchema.safeParse(source);
+  if (!result.success) {
+    const issues = result.error.issues
+      .map((issue) => `${issue.path.join('.')}: ${issue.message}`)
+      .join('; ');
+    throw new Error(`Invalid environment configuration: ${issues}`);
+  }
+  return result.data;
+}
