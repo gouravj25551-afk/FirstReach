@@ -32,6 +32,17 @@ function migrate(db: Db): void {
       created_at TEXT NOT NULL,
       UNIQUE(company_id, apply_url)
     );
+
+    CREATE TABLE IF NOT EXISTS drafts (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      company_id INTEGER NOT NULL REFERENCES companies(id),
+      role_id INTEGER NOT NULL REFERENCES roles(id),
+      subject TEXT NOT NULL,
+      body TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'draft' CHECK(status IN ('draft', 'approved', 'rejected', 'sent')),
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
   `);
 }
 
@@ -111,4 +122,46 @@ export function storeRoles(db: Db, roles: VerifiedRole[]): StoredRole[] {
 
   run(roles);
   return stored;
+}
+
+export function getStoredRole(db: Db, roleId: number): StoredRole | undefined {
+  const row = db
+    .prepare(
+      `
+      SELECT r.id, r.company_id, c.name AS company_name, r.title, r.location, r.apply_url,
+             r.date_posted, r.source_url, r.manual_apply, r.verified
+      FROM roles r
+      JOIN companies c ON c.id = r.company_id
+      WHERE r.id = ?
+    `,
+    )
+    .get(roleId) as
+    | {
+        id: number;
+        company_id: number;
+        company_name: string;
+        title: string;
+        location: string | null;
+        apply_url: string;
+        date_posted: string | null;
+        source_url: string;
+        manual_apply: number;
+        verified: number;
+      }
+    | undefined;
+
+  if (!row) return undefined;
+
+  return {
+    id: row.id,
+    companyId: row.company_id,
+    companyName: row.company_name,
+    title: row.title,
+    location: row.location,
+    applyUrl: row.apply_url,
+    datePosted: row.date_posted,
+    sourceUrl: row.source_url,
+    manualApply: row.manual_apply === 1,
+    verified: row.verified === 1,
+  };
 }

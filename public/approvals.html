@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>niche-outreach — approval queue</title>
+    <style>
+      body {
+        font-family: system-ui, sans-serif;
+        max-width: 860px;
+        margin: 2rem auto;
+        padding: 0 1rem;
+        color: #1a1a1a;
+      }
+      a.back {
+        font-size: 0.9rem;
+      }
+      .muted {
+        color: #666;
+        font-size: 0.9rem;
+      }
+      .draft-card {
+        border: 1px solid #ddd;
+        border-radius: 6px;
+        padding: 1rem;
+        margin-top: 1rem;
+      }
+      .draft-card header {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        gap: 0.5rem;
+        flex-wrap: wrap;
+      }
+      .status {
+        display: inline-block;
+        font-size: 0.75rem;
+        padding: 0.15rem 0.5rem;
+        border-radius: 999px;
+        text-transform: uppercase;
+        letter-spacing: 0.02em;
+      }
+      .status-draft {
+        background: #eef;
+        color: #224;
+      }
+      .status-approved {
+        background: #e6f7e6;
+        color: #1a5c1a;
+      }
+      .status-rejected {
+        background: #fde8e8;
+        color: #7a1a1a;
+      }
+      .status-sent {
+        background: #eee;
+        color: #444;
+      }
+      .subject {
+        font-weight: 600;
+        margin: 0.5rem 0 0.25rem;
+      }
+      textarea {
+        width: 100%;
+        min-height: 7rem;
+        font-family: inherit;
+        font-size: 0.95rem;
+      }
+      .links {
+        font-size: 0.85rem;
+        margin-top: 0.5rem;
+      }
+      .links a {
+        margin-right: 1rem;
+      }
+      .actions {
+        margin-top: 0.75rem;
+        display: flex;
+        gap: 0.5rem;
+        flex-wrap: wrap;
+      }
+      button {
+        padding: 0.4rem 0.8rem;
+        cursor: pointer;
+      }
+      .error {
+        color: #b00020;
+        font-size: 0.85rem;
+        margin-top: 0.5rem;
+      }
+    </style>
+  </head>
+  <body>
+    <a class="back" href="/">&larr; back to search</a>
+    <h1>Approval queue</h1>
+    <p class="muted">
+      Nothing here is ever sent automatically. Review each draft against its source link, then edit,
+      approve, reject, or regenerate.
+    </p>
+    <div id="drafts"></div>
+    <script src="/approvals.js"></script>
+  </body>
+</html>

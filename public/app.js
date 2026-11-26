@@ -71,8 +71,40 @@ function buildRow(role) {
   row.appendChild(textCell(role.location ?? '—'));
   row.appendChild(linkCell(role.applyUrl, 'Apply'));
   row.appendChild(linkCell(role.sourceUrl, 'Source'));
+  row.appendChild(draftCell(role));
 
   return row;
+}
+
+function draftCell(role) {
+  const cell = document.createElement('td');
+  const button = document.createElement('button');
+  button.textContent = 'Draft';
+  button.addEventListener('click', async () => {
+    button.disabled = true;
+    button.textContent = 'Drafting…';
+    try {
+      const response = await fetch('/api/drafts', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ roleId: role.id }),
+      });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error ?? `Request failed (${response.status})`);
+      button.textContent = 'Drafted ✓';
+      const link = document.createElement('a');
+      link.href = '/approvals.html';
+      link.textContent = 'review in approval queue';
+      link.style.marginLeft = '0.5rem';
+      cell.appendChild(link);
+    } catch (error) {
+      button.disabled = false;
+      button.textContent = 'Draft';
+      errorEl.textContent = error.message;
+    }
+  });
+  cell.appendChild(button);
+  return cell;
 }
 
 function textCell(text) {
