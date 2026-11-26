@@ -87,6 +87,30 @@
         font-size: 0.85rem;
         margin-top: 0.5rem;
       }
+      #send-batch {
+        border: 1px solid #ccc;
+        border-radius: 6px;
+        padding: 1rem;
+        margin-top: 1.5rem;
+        background: #fafafa;
+      }
+      .send-item {
+        border-top: 1px solid #e5e5e5;
+        padding: 0.5rem 0;
+        font-size: 0.9rem;
+      }
+      .send-item.blocked {
+        color: #888;
+      }
+      .send-item pre {
+        white-space: pre-wrap;
+        font-family: inherit;
+        font-size: 0.85rem;
+        background: #fff;
+        border: 1px solid #eee;
+        padding: 0.5rem;
+        margin: 0.25rem 0;
+      }
     </style>
   </head>
   <body>
@@ -96,6 +120,19 @@
       Nothing here is ever sent automatically. Review each draft against its source link, then edit,
       approve, reject, or regenerate.
     </p>
+
+    <section id="send-batch">
+      <h2>Send approved drafts</h2>
+      <p class="muted">
+        Nothing goes out until you review exactly what will be sent and confirm — the same is true
+        of <code>npm run send</code> in the terminal.
+      </p>
+      <button id="preview-send-btn">Preview send batch</button>
+      <div id="send-cap" class="muted"></div>
+      <div id="send-preview-list"></div>
+      <div id="send-results"></div>
+    </section>
+
     <div id="drafts"></div>
     <script src="/approvals.js"></script>
   </body>

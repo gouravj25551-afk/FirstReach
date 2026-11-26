@@ -2,6 +2,7 @@
 
 - Name: Test Person
 - Pitch: Final-year CS student focused on backend systems.
+- Contact: 123 Test Street, Testville
 
 ## Project
 

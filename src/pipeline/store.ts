@@ -43,7 +43,43 @@ function migrate(db: Db): void {
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS opt_outs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      email TEXT NOT NULL UNIQUE,
+      reason TEXT,
+      created_at TEXT NOT NULL
+    );
   `);
+
+  ensureColumn(db, 'drafts', 'recipient_email', 'TEXT');
+  ensureColumn(db, 'drafts', 'sent_at', 'TEXT');
+  ensureColumn(db, 'drafts', 'message_id', 'TEXT');
+  ensureColumn(db, 'drafts', 'thread_id', 'TEXT');
+  ensureColumn(db, 'drafts', 'send_error', 'TEXT');
+
+  // Hard rule, enforced at the database level (not just in application
+  // code): a draft can only ever be marked "sent" if it was "approved"
+  // immediately beforehand. Any attempt otherwise fails the UPDATE outright.
+  db.exec(`
+    CREATE TRIGGER IF NOT EXISTS enforce_send_requires_approved
+    BEFORE UPDATE OF status ON drafts
+    WHEN NEW.status = 'sent' AND OLD.status != 'approved'
+    BEGIN
+      SELECT RAISE(FAIL, 'Only approved drafts can be marked sent');
+    END;
+  `);
+}
+
+interface ColumnInfo {
+  name: string;
+}
+
+function ensureColumn(db: Db, table: string, column: string, definition: string): void {
+  const columns = db.prepare(`PRAGMA table_info(${table})`).all() as ColumnInfo[];
+  if (!columns.some((c) => c.name === column)) {
+    db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+  }
 }
 
 export interface StoredRole {

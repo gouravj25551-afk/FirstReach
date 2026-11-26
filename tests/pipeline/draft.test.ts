@@ -10,7 +10,11 @@ const role = {
   source_url: 'https://acme-fintech.example.com/careers',
 };
 
-const profile = { name: 'Priya Shah', pitch: 'Final-year CS student focused on backend systems.' };
+const profile = {
+  name: 'Priya Shah',
+  pitch: 'Final-year CS student focused on backend systems.',
+  contactLine: '123 Example Street, Bangalore',
+};
 const project = {
   name: 'ledgerlite',
   description: 'A small double-entry ledger library in TypeScript.',

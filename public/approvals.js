@@ -63,6 +63,25 @@ function buildCard(draftItem) {
   links.append(linkTag(draftItem.sourceUrl, 'Source'), linkTag(draftItem.applyUrl, 'Apply'));
   card.appendChild(links);
 
+  const recipientEditable = draftItem.status !== 'sent';
+  const recipientLabel = document.createElement('div');
+  recipientLabel.className = 'subject';
+  recipientLabel.textContent = 'Recipient email';
+  const recipientInput = document.createElement('input');
+  recipientInput.type = 'email';
+  recipientInput.placeholder = 'found on the source page, or entered here — never guessed';
+  recipientInput.value = draftItem.recipientEmail ?? '';
+  recipientInput.style.width = '100%';
+  recipientInput.disabled = !recipientEditable;
+  card.append(recipientLabel, recipientInput);
+
+  if (draftItem.sendError) {
+    const sendErrorEl = document.createElement('div');
+    sendErrorEl.className = 'error';
+    sendErrorEl.textContent = `Last send attempt failed: ${draftItem.sendError}`;
+    card.appendChild(sendErrorEl);
+  }
+
   const actions = document.createElement('div');
   actions.className = 'actions';
 
@@ -72,6 +91,20 @@ function buildCard(draftItem) {
       body: bodyTextarea.value,
     });
   });
+
+  const saveRecipientBtn = actionButton('Save recipient', recipientEditable, async () => {
+    await callApi(`/api/drafts/${draftItem.id}/recipient`, 'PATCH', {
+      recipientEmail: recipientInput.value,
+    });
+  });
+
+  const optOutBtn = actionButton(
+    'Mark recipient opted out',
+    Boolean(draftItem.recipientEmail),
+    async () => {
+      await callApi('/api/opt-outs', 'POST', { email: draftItem.recipientEmail, reason: 'manual' });
+    },
+  );
 
   const approveBtn = actionButton('Approve', editable, async () => {
     await callApi(`/api/drafts/${draftItem.id}/approve`, 'POST');
@@ -86,7 +119,7 @@ function buildCard(draftItem) {
     await callApi(`/api/drafts/${draftItem.id}/regenerate`, 'POST');
   });
 
-  actions.append(saveBtn, approveBtn, rejectBtn, regenerateBtn);
+  actions.append(saveBtn, saveRecipientBtn, optOutBtn, approveBtn, rejectBtn, regenerateBtn);
   card.appendChild(actions);
   card.appendChild(errorEl);
 
@@ -129,6 +162,94 @@ function linkTag(url, label) {
   link.target = '_blank';
   link.rel = 'noopener noreferrer';
   return link;
+}
+
+const previewBtn = document.getElementById('preview-send-btn');
+const capEl = document.getElementById('send-cap');
+const previewListEl = document.getElementById('send-preview-list');
+const resultsEl = document.getElementById('send-results');
+
+previewBtn.addEventListener('click', async () => {
+  resultsEl.replaceChildren();
+  previewListEl.replaceChildren();
+  capEl.textContent = 'Loading…';
+
+  const preview = await fetch('/api/send/preview').then((r) => r.json());
+  capEl.textContent = `Today's cap: ${preview.capUsedToday}/${preview.capLimit} used, ${preview.capRemainingToday} remaining.`;
+
+  const readyItems = preview.items.filter((item) => item.ready);
+  if (preview.items.length === 0) {
+    previewListEl.appendChild(note('No approved drafts.'));
+    return;
+  }
+
+  for (const item of preview.items) {
+    previewListEl.appendChild(buildPreviewRow(item));
+  }
+
+  if (readyItems.length > 0) {
+    const confirmBtn = document.createElement('button');
+    confirmBtn.textContent = `Confirm & send ${Math.min(readyItems.length, preview.capRemainingToday)} email(s)`;
+    confirmBtn.disabled = preview.capRemainingToday === 0;
+    confirmBtn.addEventListener('click', async () => {
+      confirmBtn.disabled = true;
+      confirmBtn.textContent = 'Sending… this can take a while (30-60s between each email)';
+      const draftIds = readyItems.slice(0, preview.capRemainingToday).map((item) => item.draftId);
+      try {
+        const response = await fetch('/api/send/confirm', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ draftIds }),
+        });
+        const body = await response.json();
+        if (!response.ok) throw new Error(body.error ?? `Request failed (${response.status})`);
+        renderSendResults(body.results);
+        await loadDrafts();
+      } catch (error) {
+        resultsEl.appendChild(note(error.message, true));
+      }
+    });
+    previewListEl.appendChild(confirmBtn);
+  }
+});
+
+function buildPreviewRow(item) {
+  const row = document.createElement('div');
+  row.className = item.ready ? 'send-item' : 'send-item blocked';
+
+  const line = document.createElement('div');
+  line.textContent = `[${item.draftId}] ${item.companyName} — ${item.roleTitle} → ${item.recipientEmail ?? '(no recipient)'}`;
+  row.appendChild(line);
+
+  if (item.ready) {
+    const pre = document.createElement('pre');
+    pre.textContent = `Subject: ${item.subject}\n\n${item.composedText}`;
+    row.appendChild(pre);
+  } else {
+    const reason = document.createElement('div');
+    reason.textContent = `Not ready: ${item.blockedReason}`;
+    row.appendChild(reason);
+  }
+
+  return row;
+}
+
+function renderSendResults(results) {
+  resultsEl.replaceChildren();
+  for (const result of results) {
+    const line = document.createElement('div');
+    line.textContent = result.ok
+      ? `[${result.draftId}] sent (message id: ${result.messageId})`
+      : `[${result.draftId}] FAILED: ${result.error}`;
+    resultsEl.appendChild(line);
+  }
+}
+
+function note(text, isError = false) {
+  const el = document.createElement('div');
+  el.className = isError ? 'error' : 'muted';
+  el.textContent = text;
+  return el;
 }
 
 loadDrafts();

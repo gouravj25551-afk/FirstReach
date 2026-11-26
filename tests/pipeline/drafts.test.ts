@@ -1,13 +1,18 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   approveDraft,
+  countSentToday,
   createDraft,
   DraftNotFoundError,
   editDraftContent,
   getDraft,
+  InvalidRecipientError,
   listDrafts,
+  markSendFailed,
+  markSent,
   regenerateDraftContent,
   rejectDraft,
+  setRecipientEmail,
   StatusTransitionError,
 } from '../../src/pipeline/drafts.js';
 import { openDb, storeRoles, type Db } from '../../src/pipeline/store.js';
@@ -158,6 +163,100 @@ describe('drafts store', () => {
       ).toThrow(StatusTransitionError);
 
       expect(getDraft(db, created.id)?.status).toBe('approved');
+    });
+  });
+
+  describe('recipient email', () => {
+    it('accepts a well-formed address and rejects a malformed one', () => {
+      setupDbWithOneRole();
+      const created = createDraft(db, draftInput());
+
+      // Trimmed, but case is preserved — the local part of an email address
+      // can technically be case-sensitive, so this never silently rewrites it.
+      const updated = setRecipientEmail(db, created.id, '  Hiring@Acme-Fintech.example.com  ');
+      expect(updated.recipientEmail).toBe('Hiring@Acme-Fintech.example.com');
+
+      expect(() => setRecipientEmail(db, created.id, 'not-an-email')).toThrow(
+        InvalidRecipientError,
+      );
+    });
+
+    it('can be set while draft, approved, or rejected, but not after sent', () => {
+      setupDbWithOneRole();
+      const created = createDraft(db, draftInput());
+      setRecipientEmail(db, created.id, 'hiring@acme-fintech.example.com');
+      approveDraft(db, created.id);
+      setRecipientEmail(db, created.id, 'other@acme-fintech.example.com'); // still fine, approved
+
+      markSent(db, created.id, {
+        sentAt: new Date().toISOString(),
+        messageId: 'msg-1',
+        threadId: null,
+      });
+      expect(() => setRecipientEmail(db, created.id, 'third@acme-fintech.example.com')).toThrow(
+        StatusTransitionError,
+      );
+    });
+  });
+
+  describe('sending', () => {
+    it('refuses to mark a non-approved draft sent — enforced by the database trigger itself', () => {
+      setupDbWithOneRole();
+      const created = createDraft(db, draftInput()); // status is "draft", not "approved"
+
+      expect(() =>
+        markSent(db, created.id, {
+          sentAt: new Date().toISOString(),
+          messageId: 'msg-1',
+          threadId: null,
+        }),
+      ).toThrow(StatusTransitionError);
+
+      // Prove the guard is the trigger, not just the app-level check: try to
+      // UPDATE status='sent' directly via raw SQL, bypassing markSent() entirely.
+      expect(() =>
+        db.prepare(`UPDATE drafts SET status = 'sent' WHERE id = ?`).run(created.id),
+      ).toThrow(/Only approved drafts can be marked sent/);
+    });
+
+    it('marks an approved draft sent with message id and sent_at', () => {
+      setupDbWithOneRole();
+      const created = createDraft(db, draftInput());
+      approveDraft(db, created.id);
+
+      const sentAt = new Date().toISOString();
+      const sent = markSent(db, created.id, { sentAt, messageId: 'msg-123', threadId: 'thread-1' });
+
+      expect(sent.status).toBe('sent');
+      expect(sent.messageId).toBe('msg-123');
+      expect(sent.threadId).toBe('thread-1');
+      expect(sent.sentAt).toBe(sentAt);
+      expect(countSentToday(db)).toBe(1);
+    });
+
+    it('records a failed send without changing status away from "approved"', () => {
+      setupDbWithOneRole();
+      const created = createDraft(db, draftInput());
+      approveDraft(db, created.id);
+
+      const afterFailure = markSendFailed(db, created.id, 'SMTP connection refused');
+      expect(afterFailure.status).toBe('approved');
+      expect(afterFailure.sendError).toBe('SMTP connection refused');
+      expect(countSentToday(db)).toBe(0);
+    });
+
+    it('countSentToday only counts drafts actually marked sent', () => {
+      setupDbWithOneRole();
+      const a = createDraft(db, draftInput({ subject: 'A' }));
+      const b = createDraft(db, draftInput({ subject: 'B' }));
+      approveDraft(db, a.id);
+      approveDraft(db, b.id);
+
+      markSent(db, a.id, { sentAt: new Date().toISOString(), messageId: 'msg-a', threadId: null });
+      expect(countSentToday(db)).toBe(1);
+
+      markSendFailed(db, b.id, 'boom');
+      expect(countSentToday(db)).toBe(1);
     });
   });
 });

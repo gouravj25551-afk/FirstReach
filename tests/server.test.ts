@@ -57,7 +57,13 @@ function seedRole(db: Db): { roleId: number; companyId: number } {
 
 function testDeps(overrides: Partial<ServerDeps> = {}): ServerDeps {
   return {
-    env: { MAX_SEARCHES_PER_RUN: 5, PROFILE_PATH: PROFILE_FIXTURE_PATH } as Env,
+    env: {
+      MAX_SEARCHES_PER_RUN: 5,
+      PROFILE_PATH: PROFILE_FIXTURE_PATH,
+      DRY_RUN: true, // /api/send/confirm must never touch a real provider in tests
+      SENDER_EMAIL: 'priya@example.com',
+      DAILY_SEND_LIMIT: 20,
+    } as Env,
     providers: {
       plan: unusedProvider('plan'),
       extract: unusedProvider('extract'),
@@ -227,6 +233,128 @@ describe('createServer', () => {
       expect(regenResponse.status).toBe(200);
       expect(regenerated.status).toBe('draft');
       expect(regenerated.subject).toBe('Regenerated subject');
+    });
+  });
+
+  describe('sending', () => {
+    async function createApprovedDraft(baseUrl: string, deps: ServerDeps): Promise<number> {
+      const { roleId } = seedRole(deps.db);
+      deps.providers.draft = stubDraftProvider(VALID_BODY);
+
+      const createResponse = await fetch(`${baseUrl}/api/drafts`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ roleId }),
+      });
+      const created = await createResponse.json();
+
+      await fetch(`${baseUrl}/api/drafts/${created.id}/recipient`, {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ recipientEmail: 'hiring@acme-fintech.example.com' }),
+      });
+      await fetch(`${baseUrl}/api/drafts/${created.id}/approve`, { method: 'POST' });
+      return created.id;
+    }
+
+    it('sets a recipient email on a draft, rejecting a malformed one', async () => {
+      const deps = testDeps();
+      const { roleId } = seedRole(deps.db);
+      deps.providers.draft = stubDraftProvider(VALID_BODY);
+      const baseUrl = await listen(deps);
+
+      const created = await fetch(`${baseUrl}/api/drafts`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ roleId }),
+      }).then((r) => r.json());
+
+      const badResponse = await fetch(`${baseUrl}/api/drafts/${created.id}/recipient`, {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ recipientEmail: 'not-an-email' }),
+      });
+      expect(badResponse.status).toBe(422);
+
+      const goodResponse = await fetch(`${baseUrl}/api/drafts/${created.id}/recipient`, {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ recipientEmail: 'hiring@acme-fintech.example.com' }),
+      });
+      expect(goodResponse.status).toBe(200);
+      expect((await goodResponse.json()).recipientEmail).toBe('hiring@acme-fintech.example.com');
+    });
+
+    it('records and lists an opt-out', async () => {
+      const deps = testDeps();
+      const baseUrl = await listen(deps);
+
+      const response = await fetch(`${baseUrl}/api/opt-outs`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ email: 'Bye@Acme.example.com', reason: 'replied STOP' }),
+      });
+      expect(response.status).toBe(201);
+
+      const listed = await fetch(`${baseUrl}/api/opt-outs`).then((r) => r.json());
+      expect(listed).toEqual([
+        expect.objectContaining({ email: 'bye@acme.example.com', reason: 'replied STOP' }),
+      ]);
+    });
+
+    it('previews an approved, fully-configured draft as ready to send', async () => {
+      const deps = testDeps();
+      const baseUrl = await listen(deps);
+      const draftId = await createApprovedDraft(baseUrl, deps);
+
+      const preview = await fetch(`${baseUrl}/api/send/preview`).then((r) => r.json());
+      expect(preview.items).toHaveLength(1);
+      expect(preview.items[0]).toMatchObject({ draftId, ready: true });
+      expect(preview.items[0].composedText).toMatch(/reply stop/i);
+    });
+
+    it('sends only the confirmed draftIds via DRY_RUN and marks them sent', async () => {
+      const deps = testDeps();
+      const baseUrl = await listen(deps);
+      const draftId = await createApprovedDraft(baseUrl, deps);
+
+      const confirmResponse = await fetch(`${baseUrl}/api/send/confirm`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ draftIds: [draftId] }),
+      });
+      const body = await confirmResponse.json();
+
+      expect(confirmResponse.status).toBe(200);
+      expect(body.results).toEqual([
+        { draftId, ok: true, messageId: expect.stringContaining('dry-run-') },
+      ]);
+
+      const refetched = await fetch(`${baseUrl}/api/drafts/${draftId}`).then((r) => r.json());
+      expect(refetched.status).toBe('sent');
+    });
+
+    it('refuses to send a draft that was never approved, via the confirm route', async () => {
+      const deps = testDeps();
+      const { roleId } = seedRole(deps.db);
+      deps.providers.draft = stubDraftProvider(VALID_BODY);
+      const baseUrl = await listen(deps);
+
+      const created = await fetch(`${baseUrl}/api/drafts`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ roleId }),
+      }).then((r) => r.json());
+      // Still "draft" — never approved, never given a recipient.
+
+      const confirmResponse = await fetch(`${baseUrl}/api/send/confirm`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ draftIds: [created.id] }),
+      });
+      const body = await confirmResponse.json();
+      expect(body.results[0]).toMatchObject({ ok: false });
+      expect(body.results[0].error).toMatch(/not "approved"/);
     });
   });
 });

@@ -1,5 +1,5 @@
 import type { Db } from './store.js';
-import type { EmailDraft } from './types.js';
+import { EmailAddressSchema, type EmailDraft } from './types.js';
 
 export type DraftStatus = 'draft' | 'approved' | 'rejected' | 'sent';
 
@@ -14,12 +14,18 @@ export interface StoredDraft {
   subject: string;
   body: string;
   status: DraftStatus;
+  recipientEmail: string | null;
+  sentAt: string | null;
+  messageId: string | null;
+  threadId: string | null;
+  sendError: string | null;
   createdAt: string;
   updatedAt: string;
 }
 
 export class StatusTransitionError extends Error {}
 export class DraftNotFoundError extends Error {}
+export class InvalidRecipientError extends Error {}
 
 interface DraftRow {
   id: number;
@@ -32,6 +38,11 @@ interface DraftRow {
   subject: string;
   body: string;
   status: DraftStatus;
+  recipient_email: string | null;
+  sent_at: string | null;
+  message_id: string | null;
+  thread_id: string | null;
+  send_error: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -48,6 +59,11 @@ function rowToStoredDraft(row: DraftRow): StoredDraft {
     subject: row.subject,
     body: row.body,
     status: row.status,
+    recipientEmail: row.recipient_email,
+    sentAt: row.sent_at,
+    messageId: row.message_id,
+    threadId: row.thread_id,
+    sendError: row.send_error,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -55,7 +71,8 @@ function rowToStoredDraft(row: DraftRow): StoredDraft {
 
 const SELECT_JOINED = `
   SELECT d.id, d.company_id, d.role_id, c.name AS company_name, r.title AS role_title,
-         r.source_url, r.apply_url, d.subject, d.body, d.status, d.created_at, d.updated_at
+         r.source_url, r.apply_url, d.subject, d.body, d.status, d.recipient_email,
+         d.sent_at, d.message_id, d.thread_id, d.send_error, d.created_at, d.updated_at
   FROM drafts d
   JOIN companies c ON c.id = d.company_id
   JOIN roles r ON r.id = d.role_id
@@ -125,6 +142,78 @@ export function regenerateDraftContent(db: Db, id: number, content: EmailDraft):
   const draft = requireDraft(db, id);
   requireStatus(draft, ['draft', 'rejected'], 'regenerate');
   return setContent(db, id, content, 'draft');
+}
+
+/**
+ * The only legitimate sources for a recipient address are a page the tool
+ * read or the user's own hands — never the AI. This just records whichever
+ * of those the caller already obtained; settable any time before sending.
+ */
+export function setRecipientEmail(db: Db, id: number, email: string): StoredDraft {
+  const draft = requireDraft(db, id);
+  requireStatus(draft, ['draft', 'approved', 'rejected'], 'set a recipient email on');
+
+  const parsed = EmailAddressSchema.safeParse(email);
+  if (!parsed.success) {
+    throw new InvalidRecipientError(`"${email}" does not look like an email address.`);
+  }
+
+  const now = new Date().toISOString();
+  db.prepare(`UPDATE drafts SET recipient_email = ?, updated_at = ? WHERE id = ?`).run(
+    parsed.data,
+    now,
+    id,
+  );
+  return requireDraft(db, id);
+}
+
+/**
+ * Marks a draft sent. Guarded twice: the application check below, and a
+ * SQLite trigger (see store.ts) that refuses the UPDATE outright if the
+ * draft wasn't "approved" a moment ago — a real database-level check, not
+ * just application logic that could be bypassed by a future bug.
+ */
+export function markSent(
+  db: Db,
+  id: number,
+  info: { sentAt: string; messageId: string; threadId: string | null },
+): StoredDraft {
+  const draft = requireDraft(db, id);
+  requireStatus(draft, ['approved'], 'mark sent');
+
+  try {
+    db.prepare(
+      `UPDATE drafts SET status = 'sent', sent_at = ?, message_id = ?, thread_id = ?, send_error = NULL, updated_at = ?
+       WHERE id = ?`,
+    ).run(info.sentAt, info.messageId, info.threadId, info.sentAt, id);
+  } catch (error) {
+    if ((error as Error).message.includes('Only approved drafts can be marked sent')) {
+      throw new StatusTransitionError(`Cannot mark draft ${id} sent: it is not "approved".`);
+    }
+    throw error;
+  }
+  return requireDraft(db, id);
+}
+
+/** A failed send stays "approved" — only the error is recorded, so it can be retried. */
+export function markSendFailed(db: Db, id: number, errorMessage: string): StoredDraft {
+  requireDraft(db, id);
+  const now = new Date().toISOString();
+  db.prepare(`UPDATE drafts SET send_error = ?, updated_at = ? WHERE id = ?`).run(
+    errorMessage,
+    now,
+    id,
+  );
+  return requireDraft(db, id);
+}
+
+export function countSentToday(db: Db): number {
+  const row = db
+    .prepare(
+      `SELECT COUNT(*) as n FROM drafts WHERE sent_at IS NOT NULL AND date(sent_at) = date('now')`,
+    )
+    .get() as { n: number };
+  return row.n;
 }
 
 function requireDraft(db: Db, id: number): StoredDraft {

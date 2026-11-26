@@ -13,11 +13,16 @@ import {
   DraftNotFoundError,
   editDraftContent,
   getDraft,
+  InvalidRecipientError,
   listDrafts,
   regenerateDraftContent,
   rejectDraft,
+  setRecipientEmail,
   StatusTransitionError,
 } from './pipeline/drafts.js';
+import { addOptOut, listOptOuts } from './pipeline/opt-outs.js';
+import { createSendProvider } from './send/provider-factory.js';
+import { buildSendPreview, sendApprovedDrafts } from './send/send-service.js';
 
 function logStageUsage(label: string, stage: string, usage: CompletionUsage): void {
   const cost = usage.costUsd === null ? 'unknown' : `$${usage.costUsd.toFixed(4)}`;
@@ -53,9 +58,22 @@ const EditDraftRequestSchema = z.object({
 
 const DraftIdParamSchema = z.coerce.number().int().positive();
 
+const SetRecipientRequestSchema = z.object({
+  recipientEmail: z.string().trim().min(1),
+});
+
+const OptOutRequestSchema = z.object({
+  email: z.string().trim().min(1),
+  reason: z.string().trim().min(1).optional(),
+});
+
+const SendConfirmRequestSchema = z.object({
+  draftIds: z.array(z.coerce.number().int().positive()).min(1),
+});
+
 /** Maps the pipeline's typed errors to the right HTTP status; anything else is a 500. */
 function handleDraftError(error: unknown, res: Response): void {
-  if (error instanceof DraftValidationError) {
+  if (error instanceof DraftValidationError || error instanceof InvalidRecipientError) {
     res.status(422).json({ error: error.message });
     return;
   }
@@ -247,6 +265,75 @@ export function createServer(deps: ServerDeps): Express {
       res.json(updated);
     } catch (error) {
       handleDraftError(error, res);
+    }
+  });
+
+  // The ONLY two legitimate sources for a recipient address: a page the
+  // tool read (handled upstream in the pipeline) or the user typing it in
+  // right here. Never the AI.
+  app.patch('/api/drafts/:id/recipient', (req, res) => {
+    const id = DraftIdParamSchema.safeParse(req.params.id);
+    const body = SetRecipientRequestSchema.safeParse(req.body);
+    if (!id.success || !body.success) {
+      res.status(400).json({ error: 'Invalid draft id or body' });
+      return;
+    }
+    try {
+      res.json(setRecipientEmail(deps.db, id.data, body.data.recipientEmail));
+    } catch (error) {
+      handleDraftError(error, res);
+    }
+  });
+
+  app.get('/api/opt-outs', (_req, res) => {
+    res.json(listOptOuts(deps.db));
+  });
+
+  app.post('/api/opt-outs', (req, res) => {
+    const body = OptOutRequestSchema.safeParse(req.body);
+    if (!body.success) {
+      res.status(400).json({ error: body.error.message });
+      return;
+    }
+    addOptOut(deps.db, body.data.email, body.data.reason ?? null);
+    res
+      .status(201)
+      .json(listOptOuts(deps.db).find((o) => o.email === body.data.email.toLowerCase()));
+  });
+
+  // Exactly what "npm run send" shows too: every approved draft, whether
+  // it's actually ready to send right now, and today's cap usage.
+  app.get('/api/send/preview', async (_req, res) => {
+    try {
+      const { profile } = await loadProfile(deps.env.PROFILE_PATH);
+      res.json(buildSendPreview(deps.db, deps.env, profile));
+    } catch (error) {
+      res.status(500).json({ error: (error as Error).message });
+    }
+  });
+
+  // Sends exactly the draftIds the caller saw in the preview — never an
+  // implicit "send everything approved".
+  app.post('/api/send/confirm', async (req, res) => {
+    const body = SendConfirmRequestSchema.safeParse(req.body);
+    if (!body.success) {
+      res.status(400).json({ error: body.error.message });
+      return;
+    }
+
+    try {
+      const { profile } = await loadProfile(deps.env.PROFILE_PATH);
+      const provider = createSendProvider(deps.env);
+      const results = await sendApprovedDrafts(
+        deps.db,
+        deps.env,
+        profile,
+        provider,
+        body.data.draftIds,
+      );
+      res.json({ results });
+    } catch (error) {
+      res.status(500).json({ error: (error as Error).message });
     }
   });
 

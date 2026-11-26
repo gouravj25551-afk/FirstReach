@@ -5,6 +5,7 @@ const VALID_MARKDOWN = `# Profile
 
 - Name: Priya Shah
 - Pitch: Final-year CS student focused on backend systems.
+- Contact: 123 Example Street, Bangalore
 
 ## Project
 
@@ -19,6 +20,7 @@ describe('parseProfileMarkdown', () => {
     expect(profile).toEqual({
       name: 'Priya Shah',
       pitch: 'Final-year CS student focused on backend systems.',
+      contactLine: '123 Example Street, Bangalore',
     });
     expect(project).toEqual({
       name: 'ledgerlite',
@@ -35,6 +37,11 @@ describe('parseProfileMarkdown', () => {
 
   it('throws a clear error when the profile section is missing a field', () => {
     const markdown = VALID_MARKDOWN.replace(/- Pitch:.*\n/, '');
+    expect(() => parseProfileMarkdown(markdown)).toThrow(/Profile file is missing required fields/);
+  });
+
+  it('throws a clear error when the profile is missing a contact line', () => {
+    const markdown = VALID_MARKDOWN.replace(/- Contact:.*\n/, '');
     expect(() => parseProfileMarkdown(markdown)).toThrow(/Profile file is missing required fields/);
   });
 

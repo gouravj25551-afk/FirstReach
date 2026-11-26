@@ -70,8 +70,21 @@ export type Company = z.infer<typeof CompanySchema>;
 export const ProfileSchema = z.object({
   name: z.string().min(1),
   pitch: z.string().min(1),
+  // A physical address or another real contact method, required in every
+  // sent email's footer (e.g. CAN-SPAM-style compliance, or just so a
+  // recipient has somewhere to reach you besides "reply").
+  contactLine: z.string().min(1),
 });
 export type Profile = z.infer<typeof ProfileSchema>;
+
+// Deliberately not zod's built-in `.email()` (its exact behavior has shifted
+// across zod versions) — a plain, predictable regex check instead.
+export const EmailAddressSchema = z
+  .string()
+  .trim()
+  .refine((value) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value), {
+    message: 'must look like an email address',
+  });
 
 export const ProjectSchema = z.object({
   name: z.string().min(1),

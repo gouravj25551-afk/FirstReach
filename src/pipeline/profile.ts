@@ -26,6 +26,7 @@ export function parseProfileMarkdown(markdown: string): ProfileData {
   const profileResult = ProfileSchema.safeParse({
     name: extractField(profileSection, 'Name'),
     pitch: extractField(profileSection, 'Pitch'),
+    contactLine: extractField(profileSection, 'Contact'),
   });
   if (!profileResult.success) {
     throw new Error(`Profile file is missing required fields: ${profileResult.error.message}`);
