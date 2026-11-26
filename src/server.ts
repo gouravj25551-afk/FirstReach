@@ -23,6 +23,7 @@ import {
 } from './pipeline/drafts.js';
 import { addOptOut, listOptOuts } from './pipeline/opt-outs.js';
 import { runFollowUpCheck } from './pipeline/follow-up-job.js';
+import { buildTrackerData } from './pipeline/tracker.js';
 import { createSendProvider } from './send/provider-factory.js';
 import { checkGmailReplies, checkSmtpRepliesStub } from './send/reply-detection.js';
 import { buildSendPreview, sendApprovedDrafts } from './send/send-service.js';
@@ -382,6 +383,10 @@ export function createServer(deps: ServerDeps): Express {
     } catch (error) {
       handleDraftError(error, res);
     }
+  });
+
+  app.get('/api/tracker', (_req, res) => {
+    res.json(buildTrackerData(deps.db, deps.env));
   });
 
   return app;

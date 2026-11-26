@@ -444,4 +444,24 @@ describe('createServer', () => {
       expect(response.status).toBe(404);
     });
   });
+
+  describe('/api/tracker', () => {
+    it('returns one row per company with cap usage', async () => {
+      const deps = testDeps();
+      const { roleId } = seedRole(deps.db);
+      deps.providers.draft = stubDraftProvider(VALID_BODY);
+      const baseUrl = await listen(deps);
+
+      await fetch(`${baseUrl}/api/drafts`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ roleId }),
+      });
+
+      const data = await fetch(`${baseUrl}/api/tracker`).then((r) => r.json());
+      expect(data.rows).toHaveLength(1);
+      expect(data.rows[0]).toMatchObject({ companyName: 'Acme Fintech', status: 'draft' });
+      expect(data.capLimit).toBe(20);
+    });
+  });
 });

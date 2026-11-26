@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>niche-outreach — tracker</title>
+    <style>
+      body {
+        font-family: system-ui, sans-serif;
+        max-width: 1000px;
+        margin: 2rem auto;
+        padding: 0 1rem;
+        color: #1a1a1a;
+      }
+      nav a {
+        margin-right: 1rem;
+        font-size: 0.9rem;
+      }
+      .muted {
+        color: #666;
+        font-size: 0.9rem;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        margin-top: 1.5rem;
+      }
+      th,
+      td {
+        text-align: left;
+        padding: 0.5rem;
+        border-bottom: 1px solid #ddd;
+        vertical-align: top;
+        font-size: 0.9rem;
+      }
+      .status {
+        display: inline-block;
+        font-size: 0.75rem;
+        padding: 0.15rem 0.5rem;
+        border-radius: 999px;
+        text-transform: uppercase;
+        letter-spacing: 0.02em;
+      }
+      .status-draft {
+        background: #eef;
+        color: #224;
+      }
+      .status-approved {
+        background: #e6f7e6;
+        color: #1a5c1a;
+      }
+      .status-rejected {
+        background: #fde8e8;
+        color: #7a1a1a;
+      }
+      .status-sent {
+        background: #eee;
+        color: #444;
+      }
+      .status-replied {
+        background: #dff0ff;
+        color: #124a78;
+      }
+      .status-followed_up {
+        background: #fff3d6;
+        color: #7a5a00;
+      }
+      .status-opted_out {
+        background: #333;
+        color: #fff;
+      }
+      button {
+        padding: 0.25rem 0.6rem;
+        cursor: pointer;
+        font-size: 0.8rem;
+      }
+    </style>
+  </head>
+  <body>
+    <nav>
+      <a href="/">&larr; search</a>
+      <a href="/approvals.html">approvals</a>
+    </nav>
+    <h1>Tracker</h1>
+    <p class="muted">
+      One row per company — the status is the furthest stage it has reached (opted out and replied
+      override everything else; a company with a follow-up shows "followed up" once one exists,
+      regardless of that follow-up's own review status).
+    </p>
+    <div id="cap" class="muted"></div>
+    <table>
+      <thead>
+        <tr>
+          <th>Company</th>
+          <th>Role</th>
+          <th>Status</th>
+          <th>Recipient</th>
+          <th>Sent</th>
+          <th>Replied</th>
+          <th>Follow-up?</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody id="rows"></tbody>
+    </table>
+    <script src="/tracker.js"></script>
+  </body>
+</html>
