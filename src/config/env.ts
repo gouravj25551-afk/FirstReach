@@ -29,6 +29,7 @@ const envSchema = z.object({
   MAX_SEARCHES_PER_RUN: z.coerce.number().int().positive().default(5),
 
   DB_PATH: z.string().min(1).default('./data/niche-outreach.sqlite'),
+  PROFILE_PATH: z.string().min(1).default('./profile.md'),
 
   GOOGLE_SEARCH_API_KEY: optionalString(),
   GOOGLE_SEARCH_ENGINE_ID: optionalString(),

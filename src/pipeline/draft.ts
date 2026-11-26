@@ -18,6 +18,74 @@ export type DraftableRole = Pick<
   'company' | 'title' | 'location' | 'apply_url' | 'source_url'
 >;
 
+export const MIN_DRAFT_LINES = 5;
+export const MAX_DRAFT_LINES = 7;
+
+export class DraftValidationError extends Error {}
+
+// Phrases that only make sense if the sender actually had the interaction —
+// an AI drafting from role/profile data alone has no basis for any of these,
+// so their presence is a strong signal of an invented fact, not a style choice.
+const INVENTED_RELATIONSHIP_PHRASES = [
+  'mutual connection',
+  'mutual friend',
+  'we met',
+  'we spoke',
+  'nice meeting you',
+  'great meeting you',
+  'lovely to meet you',
+  'referred by',
+  'referred me',
+  'recommended me to you',
+  'your assistant',
+  'spoke with you at',
+  'saw your profile on linkedin',
+  'we have a connection',
+];
+
+function countContentLines(body: string): number {
+  return body.split('\n').filter((line) => line.trim() !== '').length;
+}
+
+/**
+ * Structural + best-effort fact checks the Zod schema alone can't express.
+ * This can't prove a claim is true — only a human reading the source_url can
+ * do that, which is exactly why the approval queue shows it. This catches
+ * the cheap, mechanical cases: too long/short, missing subject, and the most
+ * common hallucinated-relationship phrasing.
+ */
+export function assertValidDraftContent(draft: EmailDraft, role: DraftableRole): void {
+  if (draft.subject.trim() === '') {
+    throw new DraftValidationError('Draft is missing a subject line.');
+  }
+
+  const lineCount = countContentLines(draft.body);
+  if (lineCount > MAX_DRAFT_LINES) {
+    throw new DraftValidationError(
+      `Draft body has ${lineCount} lines, which is over the ${MAX_DRAFT_LINES}-line limit.`,
+    );
+  }
+  if (lineCount < MIN_DRAFT_LINES) {
+    throw new DraftValidationError(
+      `Draft body has ${lineCount} lines, which is under the ${MIN_DRAFT_LINES}-line minimum.`,
+    );
+  }
+
+  const lowerBody = draft.body.toLowerCase();
+  const inventedPhrase = INVENTED_RELATIONSHIP_PHRASES.find((phrase) => lowerBody.includes(phrase));
+  if (inventedPhrase) {
+    throw new DraftValidationError(
+      `Draft body contains "${inventedPhrase}", which implies a relationship not given in the profile or role data.`,
+    );
+  }
+
+  if (!lowerBody.includes(role.company.toLowerCase())) {
+    throw new DraftValidationError(
+      `Draft body never mentions the company name ("${role.company}") it's supposedly about.`,
+    );
+  }
+}
+
 export async function draft(
   companyId: string | number,
   role: DraftableRole,
@@ -35,6 +103,8 @@ export async function draft(
     responseSchemaDescription: '{ "subject": string, "body": string } — a 5-7 line cold email',
     context: { companyId, role, profile, project },
   });
+
+  assertValidDraftContent(data, role);
 
   return { draft: data, usage };
 }

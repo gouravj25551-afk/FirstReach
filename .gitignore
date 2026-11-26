@@ -9,6 +9,9 @@ dist/
 .env.local
 *.local
 
+# Personal profile used for drafting (copy from profile.example.md)
+profile.md
+
 # SQLite database and pipeline artifacts
 *.sqlite
 *.sqlite3
