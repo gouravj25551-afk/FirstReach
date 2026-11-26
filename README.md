@@ -4,9 +4,9 @@ A local tool that finds companies hiring in a niche and location, shows each
 role with its apply link, drafts a short cold email with an AI model you
 provide, and sends it only after you explicitly approve it.
 
-> **Status:** v0.1 in progress — Phase 1 (plan/search/read/extract/verify/store + a basic
-> search page) and Phase 2 (drafting + the approval queue) are done. This README is updated
-> as phases land.
+> **Status:** v0.1 complete — Phase 1 (plan/search/read/extract/verify/store + the search
+> page), Phase 2 (drafting + the approval queue), and Phase 3 (sending, the daily cap,
+> follow-ups, reply detection, and the tracker page) are all done.
 
 ## Why
 
@@ -25,13 +25,13 @@ reviewed and approved by you before it goes out.
 6. **store** — save to a local SQLite database
 7. **draft** 🤖 — AI writes a short cold email from the role + your profile
 8. **approve** — review, edit, approve or reject each draft in the UI
-9. **send** — only approved emails go out, with a daily cap
-10. **follow-up** — one follow-up scheduled ~7 days later, cancelled if you got a reply
+9. **send** — only approved emails go out, with a daily cap, one at a time, after you confirm
+10. **follow-up** — one follow-up per company, ~7+ days later, cancelled if you got a reply
 
 🤖 = the three AI-backed steps — see "Setup" below for the two ways to answer them.
 
-Steps 1–8 are built (Phases 1–2). Steps 9–10 (send, follow-up) land in Phase 3 — nothing in
-this repo can send an email yet.
+All ten steps are built. Three UI pages: `/` (search), `/approvals.html` (review, approve,
+send), `/tracker.html` (company-by-company status + today's cap usage).
 
 ## Responsible use
 
@@ -87,7 +87,8 @@ supervised runs; pick an API key if you want the pipeline to run without you wat
 ```bash
 npm run lint
 npm test
-npm run dev   # starts the server on PORT (default 3000); open http://localhost:3000
+npm run dev    # starts the server on PORT (default 3000); open http://localhost:3000
+npm run send   # interactive: lists what's approved and ready, asks "yes" before sending
 ```
 
 ## Drafting and the approval queue (Phase 2)
@@ -118,16 +119,118 @@ beyond the role data the pipeline already fetched.
 
 ### Status meanings
 
-| Status     | Meaning                                                               | Phase 2 can reach it from |
-| ---------- | --------------------------------------------------------------------- | ------------------------- |
-| `draft`    | Generated (or regenerated), awaiting your decision                    | —                         |
-| `approved` | You approved it — terminal in Phase 2, nothing more happens to it yet | `draft`                   |
-| `rejected` | You rejected it — can still be regenerated back to `draft`            | `draft`                   |
-| `sent`     | Reserved for Phase 3 (actually emailing it)                           | nothing — unreachable     |
+| Status     | Meaning                                                               | Reachable from  |
+| ---------- | --------------------------------------------------------------------- | --------------- |
+| `draft`    | Generated (or regenerated), awaiting your decision                    | —               |
+| `approved` | You approved it — ready to send, nothing has happened to it yet       | `draft`         |
+| `rejected` | You rejected it — can still be regenerated back to `draft`            | `draft`         |
+| `sent`     | Actually emailed — only reachable from `approved`, enforced by the DB | `approved` only |
 
-`approved` and `rejected` are both terminal with respect to the _approve/reject_ actions
-themselves (you can't approve something twice, or reject something already approved) — the
-only way out of `rejected` is **Regenerate**, back to `draft`.
+`approved` and `rejected` are terminal with respect to the _approve/reject_ actions themselves
+(you can't approve something twice, or reject something already approved) — the only way out
+of `rejected` is **Regenerate**, back to `draft`. The tracker page (below) layers three more
+derived states on top of `sent` — `replied`, `followed_up`, `opted_out` — which aren't separate
+database values, just what the row shows once something has happened to a sent email.
+
+## Sending, the daily cap, follow-ups, and replies (Phase 3)
+
+### Setup
+
+Pick one sending path in `.env` via `SEND_PROVIDER` (`gmail` or `smtp`), and set `SENDER_EMAIL`
+to the address mail should come "From" — for Gmail this **must** be the OAuth-authenticated
+account's own address or Gmail will reject the send. Always try `DRY_RUN=true` first: nothing
+is sent, but the exact composed email (including the required footer) prints to the console.
+
+#### Gmail (OAuth) — step by step
+
+1. In [Google Cloud Console](https://console.cloud.google.com), create a project (or reuse one).
+2. **APIs & Services → Library** — enable the **Gmail API**.
+3. **APIs & Services → OAuth consent screen** — choose **External**, fill in the required
+   fields, and under **Test users** add your own Gmail address (while the app is unpublished,
+   only test users can authorize it).
+4. **APIs & Services → Credentials → Create Credentials → OAuth client ID** — Application type
+   **Desktop app**. Download the client ID and client secret into `.env` as `GMAIL_CLIENT_ID`
+   and `GMAIL_CLIENT_SECRET`.
+5. Get a refresh token once, using those credentials — e.g. with
+   [Google's OAuth 2.0 Playground](https://developers.google.com/oauthplayground): gear icon →
+   check "Use your own OAuth credentials" → paste your client ID/secret → in step 1 request
+   scope `https://www.googleapis.com/auth/gmail.send` and
+   `https://www.googleapis.com/auth/gmail.readonly` (needed for reply detection) → authorize →
+   in step 2 exchange for tokens → copy the **refresh token** into `.env` as
+   `GMAIL_REFRESH_TOKEN`. Set `GMAIL_REDIRECT_URI` to whatever redirect URI you used (the
+   Playground's `https://developers.google.com/oauthplayground` works fine).
+6. Set `SEND_PROVIDER=gmail` and `SENDER_EMAIL` to that same Gmail address.
+
+The refresh token lives only in your `.env` (git-ignored from the first commit) — it is never
+logged or committed.
+
+#### SMTP — step by step
+
+1. If your provider supports 2-factor auth (Gmail, Outlook, etc.), create an **app password**
+   for this tool specifically, rather than using your real account password.
+2. Set `SMTP_HOST`, `SMTP_PORT` (587 for STARTTLS, 465 for implicit TLS), `SMTP_USER`, and
+   `SMTP_PASS` (the app password) in `.env`.
+3. Set `SEND_PROVIDER=smtp` and `SENDER_EMAIL` to the same address as `SMTP_USER`.
+
+The app password lives only in `.env`, never logged or committed. SMTP has no way to read your
+inbox, so **reply detection is manual** for this path — see below.
+
+### Hard rules this phase enforces
+
+- **Only `approved` drafts can be sent.** Checked in code, and by a real SQLite trigger on the
+  `drafts` table that fails the `UPDATE` outright if the prior status wasn't `approved` —
+  tested by hitting the trigger directly with raw SQL, bypassing the application layer.
+- **Sending is never automatic.** Approving only changes status. You either click **Preview
+  send batch** → **Confirm & send N** on `/approvals.html`, or run `npm run send` in a
+  terminal — both show exactly what will go out (recipient, subject, the full composed text)
+  before anything happens, and both ask for confirmation.
+- **Daily cap** (`DAILY_SEND_LIMIT`, default 20) is counted from real `sent_at` timestamps
+  already in the database, by UTC calendar day. A batch stops the moment the cap is hit, even
+  mid-batch — anything after that point is left `approved`, untouched.
+- **Opt-outs.** The `opt_outs` table is checked before every single send; a draft to an
+  opted-out address is skipped, not sent. Mark someone opted out from the approvals page, the
+  tracker page, or `POST /api/opt-outs`.
+- **Recipient addresses are never guessed.** `recipient_email` has exactly one way to get set —
+  you typing it into the draft's "Recipient email" field (`PATCH /api/drafts/:id/recipient`).
+  Nothing in this tool infers or invents one.
+- **The required footer.** Every sent email gets a footer appended by code (never left to the
+  AI): your name, the `Contact` line from `profile.md`, and a fixed opt-out notice ("Reply STOP
+  and I won't contact you again."). `assertHasRequiredFooter()` double-checks the composed text
+  right before sending and refuses if any of the three is missing.
+- A send that fails (bad SMTP creds, Gmail API error, etc.) leaves the draft `approved` with
+  the error saved in `sendError` — never marked `sent`. You can just try again.
+- **Random delay.** Multiple emails in one batch go out one at a time, 30–60 seconds apart
+  (randomized), not back-to-back.
+
+### Follow-ups
+
+Once a day (`FOLLOW_UP_CRON_SCHEDULE`, default `0 9 * * *`), the server checks for drafts sent
+`FOLLOW_UP_DELAY_DAYS` (default 7) or more days ago with no reply and no opt-out, and generates
+one follow-up per eligible company — **never more than one, ever**, enforced both by the
+eligibility query and a database unique index. The follow-up is written by the same AI channel
+as the first email, handed the exact original subject/body, and explicitly instructed to add no
+new facts. It lands in the same approval queue as any other draft (tagged "follow-up of #N")
+and goes through the identical review/approve/send flow — nothing is ever auto-sent. Trigger
+the check manually any time with `POST /api/follow-ups/check` (useful for testing, instead of
+waiting a real week).
+
+### Reply detection
+
+- **Gmail:** automatic. Every send records a `threadId`; the daily check re-reads that thread,
+  and if it now has more than one message, the extra one must be a reply (we only ever sent
+  one message into it). This marks the draft `replied` and cancels (rejects) any follow-up
+  still pending for that company.
+- **SMTP: manual only.** SMTP has no API this tool uses to read your inbox, so there is no
+  automatic check — `checkSmtpRepliesStub()` is a deliberate no-op. **If you're on SMTP, check
+  your inbox yourself** and click **Mark replied** on the approvals or tracker page (or call
+  `POST /api/drafts/:id/mark-replied`) when you see one. This is also a manual backstop for
+  Gmail if automatic detection ever misses a reply.
+
+### Tracker page
+
+`/tracker.html` shows one row per company — status, recipient, sent/replied dates, whether a
+follow-up exists, and today's cap usage — with **Mark replied** / **Mark opted out** buttons
+right there.
 
 ## Tech stack
 

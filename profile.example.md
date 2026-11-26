@@ -2,8 +2,7 @@
 
 - Name: Priya Shah
 - Pitch: Final-year CS student focused on backend systems and payments infrastructure.
-- Contact: 123 Example Street, Bangalore, India 560001 (or another real way to reach you — a
-  mailing address, a phone number, a second email — not just "reply to this email")
+- Contact: 123 Example Street, Bangalore, India 560001
 
 ## Project
 
@@ -18,5 +17,8 @@ drafted email — the draft stage refuses to invent anything else.
 
 Contact is required: every email this tool sends appends a footer with
 your name, this contact line, and an opt-out notice. Sending is refused
-if any of those three pieces is missing.
+if any of those three pieces is missing. Use a real way to reach you —
+a mailing address, phone number, or secondary email — not just "reply
+to this email". The parser only reads the Contact line up to the first
+newline, so keep it on one physical line, however long.
 -->
