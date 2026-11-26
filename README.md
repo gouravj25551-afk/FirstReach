@@ -5,7 +5,8 @@ role with its apply link, drafts a short cold email with an AI model you
 provide, and sends it only after you explicitly approve it.
 
 > **Status:** v0.1 in progress — Phase 1 (plan/search/read/extract/verify/store + a basic
-> search page) is done. This README is updated as phases land.
+> search page) and Phase 2 (drafting + the approval queue) are done. This README is updated
+> as phases land.
 
 ## Why
 
@@ -29,9 +30,8 @@ reviewed and approved by you before it goes out.
 
 🤖 = the three AI-backed steps — see "Setup" below for the two ways to answer them.
 
-Steps 1–6 are built (Phase 1). Steps 7–10 land in later phases; the draft stage's AI plumbing
-and its `/niche-draft` skill already exist, but the approval queue, sending, and follow-up UI
-do not yet.
+Steps 1–8 are built (Phases 1–2). Steps 9–10 (send, follow-up) land in Phase 3 — nothing in
+this repo can send an email yet.
 
 ## Responsible use
 
@@ -89,6 +89,45 @@ npm run lint
 npm test
 npm run dev   # starts the server on PORT (default 3000); open http://localhost:3000
 ```
+
+## Drafting and the approval queue (Phase 2)
+
+Before drafting, copy `profile.example.md` to `profile.md` (git-ignored) and fill in your real
+name, a one-line pitch, and one project — that's the only material a draft is allowed to use
+beyond the role data the pipeline already fetched.
+
+1. Run a search on the main page (`/`). Each role row gets a **Draft** button.
+2. Click it. The `draft` stage builds a 5–7 line cold email from the role's title, its
+   `source_url`, the company's name, your profile, and your one project — through whichever
+   `AI_PROVIDER` you configured (Claude Code or an API key, same as plan/extract). It is
+   instructed not to invent anything outside that material, and the result is rejected
+   (never stored) if it's missing a subject line, outside the 5–7 line range, or contains
+   phrasing implying a relationship that was never given to it (e.g. "we met", "mutual
+   connection") — see `assertValidDraftContent` in `src/pipeline/draft.ts`. None of that is a
+   substitute for reading it yourself; it only catches the mechanical cases.
+3. Open the **approval queue** (`/approvals.html`, also linked from the main page). Every draft
+   shows its company, role, subject, body, and its `source_url` + apply link side by side, so
+   you can check every claim against where it came from before deciding anything.
+4. From there:
+   - **Edit** — rewrite the subject/body yourself, while still `draft`.
+   - **Approve** — marks it `approved`. This is the only effect approving has in Phase 2 —
+     **nothing is sent**; that's Phase 3.
+   - **Reject** — marks it `rejected`.
+   - **Regenerate** — asks the AI for a fresh subject/body on the same role and resets the
+     draft to `draft` for another look. Works from `draft` or `rejected`, not from `approved`.
+
+### Status meanings
+
+| Status     | Meaning                                                               | Phase 2 can reach it from |
+| ---------- | --------------------------------------------------------------------- | ------------------------- |
+| `draft`    | Generated (or regenerated), awaiting your decision                    | —                         |
+| `approved` | You approved it — terminal in Phase 2, nothing more happens to it yet | `draft`                   |
+| `rejected` | You rejected it — can still be regenerated back to `draft`            | `draft`                   |
+| `sent`     | Reserved for Phase 3 (actually emailing it)                           | nothing — unreachable     |
+
+`approved` and `rejected` are both terminal with respect to the _approve/reject_ actions
+themselves (you can't approve something twice, or reject something already approved) — the
+only way out of `rejected` is **Regenerate**, back to `draft`.
 
 ## Tech stack
 
