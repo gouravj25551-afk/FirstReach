@@ -10,6 +10,8 @@ import {
   hasFollowUpForCompany,
   InvalidRecipientError,
   listDrafts,
+  listSentAwaitingReply,
+  markReplied,
   markSendFailed,
   markSent,
   regenerateDraftContent,
@@ -342,6 +344,102 @@ describe('drafts store', () => {
           followUpOf: id,
         }),
       ).toThrow(/UNIQUE constraint failed/);
+    });
+  });
+
+  describe('markReplied', () => {
+    function setupSentWithFollowUp() {
+      setupDbWithOneRole();
+      const original = createDraft(db, draftInput());
+      setRecipientEmail(db, original.id, 'hiring@acme-fintech.example.com');
+      approveDraft(db, original.id);
+      markSent(db, original.id, {
+        sentAt: new Date().toISOString(),
+        messageId: 'msg-1',
+        threadId: 'thread-1',
+      });
+
+      const followUp = createDraft(db, {
+        companyId: original.companyId,
+        roleId: original.roleId,
+        subject: 'Following up',
+        body: 'a\nb\nc\nd\ne',
+        followUpOf: original.id,
+      });
+      return { original, followUp };
+    }
+
+    it('records replied_at on the draft', () => {
+      setupDbWithOneRole();
+      const created = createDraft(db, draftInput());
+      const repliedAt = new Date().toISOString();
+
+      const { draft: updated } = markReplied(db, created.id, repliedAt);
+      expect(updated.repliedAt).toBe(repliedAt);
+    });
+
+    it('cancels (rejects) a pending follow-up for the same original', () => {
+      const { original, followUp } = setupSentWithFollowUp();
+
+      const { cancelledFollowUpId } = markReplied(db, original.id, new Date().toISOString());
+      expect(cancelledFollowUpId).toBe(followUp.id);
+      expect(getDraft(db, followUp.id)?.status).toBe('rejected');
+    });
+
+    it('cancels an approved-but-not-yet-sent follow-up too', () => {
+      const { original, followUp } = setupSentWithFollowUp();
+      approveDraft(db, followUp.id);
+
+      const { cancelledFollowUpId } = markReplied(db, original.id, new Date().toISOString());
+      expect(cancelledFollowUpId).toBe(followUp.id);
+      expect(getDraft(db, followUp.id)?.status).toBe('rejected');
+    });
+
+    it('does not touch a follow-up that was already sent', () => {
+      const { original, followUp } = setupSentWithFollowUp();
+      approveDraft(db, followUp.id);
+      markSent(db, followUp.id, {
+        sentAt: new Date().toISOString(),
+        messageId: 'msg-2',
+        threadId: null,
+      });
+
+      const { cancelledFollowUpId } = markReplied(db, original.id, new Date().toISOString());
+      expect(cancelledFollowUpId).toBeNull();
+      expect(getDraft(db, followUp.id)?.status).toBe('sent');
+    });
+
+    it('returns null when there is no follow-up to cancel', () => {
+      setupDbWithOneRole();
+      const created = createDraft(db, draftInput());
+      const { cancelledFollowUpId } = markReplied(db, created.id, new Date().toISOString());
+      expect(cancelledFollowUpId).toBeNull();
+    });
+  });
+
+  describe('listSentAwaitingReply', () => {
+    it('only returns sent drafts with a thread id and no reply yet', () => {
+      setupDbWithOneRole();
+      const withThread = createDraft(db, draftInput({ subject: 'With thread' }));
+      approveDraft(db, withThread.id);
+      markSent(db, withThread.id, {
+        sentAt: new Date().toISOString(),
+        messageId: 'm1',
+        threadId: 't1',
+      });
+
+      const withoutThread = createDraft(db, draftInput({ subject: 'Without thread' }));
+      approveDraft(db, withoutThread.id);
+      markSent(db, withoutThread.id, {
+        sentAt: new Date().toISOString(),
+        messageId: 'm2',
+        threadId: null,
+      });
+
+      expect(listSentAwaitingReply(db).map((d) => d.id)).toEqual([withThread.id]);
+
+      markReplied(db, withThread.id, new Date().toISOString());
+      expect(listSentAwaitingReply(db)).toEqual([]);
     });
   });
 });

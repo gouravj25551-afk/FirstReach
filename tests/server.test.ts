@@ -387,4 +387,61 @@ describe('createServer', () => {
       expect(result.created[0].followUpOf).toBe(Number(created.lastInsertRowid));
     });
   });
+
+  describe('reply detection', () => {
+    it('/api/replies/check uses the SMTP stub when SEND_PROVIDER is not gmail', async () => {
+      const deps = testDeps(); // default env has no SEND_PROVIDER=gmail
+      const baseUrl = await listen(deps);
+
+      const response = await fetch(`${baseUrl}/api/replies/check`, { method: 'POST' });
+      const body = await response.json();
+
+      expect(response.status).toBe(200);
+      expect(body.checked).toBe(0);
+      expect(body.note).toMatch(/cannot check replies automatically/i);
+    });
+
+    it('/api/drafts/:id/mark-replied records a reply and cancels a pending follow-up', async () => {
+      const deps = testDeps();
+      const baseUrl = await listen(deps);
+      const { roleId, companyId } = seedRole(deps.db);
+
+      const original = deps.db
+        .prepare(
+          `INSERT INTO drafts (company_id, role_id, subject, body, status, recipient_email, sent_at, created_at, updated_at)
+           VALUES (?, ?, 'Hi', 'a\nb\nc\nd\ne', 'sent', 'hiring@acme-fintech.example.com', datetime('now'), datetime('now'), datetime('now'))`,
+        )
+        .run(companyId, roleId);
+      const followUp = deps.db
+        .prepare(
+          `INSERT INTO drafts (company_id, role_id, subject, body, status, follow_up_of, created_at, updated_at)
+           VALUES (?, ?, 'Following up', 'a\nb\nc\nd\ne', 'draft', ?, datetime('now'), datetime('now'))`,
+        )
+        .run(companyId, roleId, original.lastInsertRowid);
+
+      const response = await fetch(
+        `${baseUrl}/api/drafts/${original.lastInsertRowid}/mark-replied`,
+        {
+          method: 'POST',
+        },
+      );
+      const body = await response.json();
+
+      expect(response.status).toBe(200);
+      expect(body.draft.repliedAt).toBeTruthy();
+      expect(body.cancelledFollowUpId).toBe(Number(followUp.lastInsertRowid));
+
+      const refetchedFollowUp = await fetch(
+        `${baseUrl}/api/drafts/${followUp.lastInsertRowid}`,
+      ).then((r) => r.json());
+      expect(refetchedFollowUp.status).toBe('rejected');
+    });
+
+    it('/api/drafts/:id/mark-replied returns 404 for an unknown draft', async () => {
+      const deps = testDeps();
+      const baseUrl = await listen(deps);
+      const response = await fetch(`${baseUrl}/api/drafts/999/mark-replied`, { method: 'POST' });
+      expect(response.status).toBe(404);
+    });
+  });
 });

@@ -8,6 +8,13 @@ export interface GmailConfig {
   refreshToken: string;
 }
 
+/** Shared by GmailSendProvider and reply detection — one OAuth2 setup, two uses. */
+export function buildGmailClient(config: GmailConfig): gmail_v1.Gmail {
+  const auth = new google.auth.OAuth2(config.clientId, config.clientSecret, config.redirectUri);
+  auth.setCredentials({ refresh_token: config.refreshToken });
+  return google.gmail({ version: 'v1', auth });
+}
+
 function encodeBase64Url(input: string): string {
   return Buffer.from(input, 'utf8')
     .toString('base64')
@@ -36,9 +43,7 @@ export class GmailSendProvider implements SendProvider {
   private readonly gmail: gmail_v1.Gmail;
 
   constructor(config: GmailConfig) {
-    const auth = new google.auth.OAuth2(config.clientId, config.clientSecret, config.redirectUri);
-    auth.setCredentials({ refresh_token: config.refreshToken });
-    this.gmail = google.gmail({ version: 'v1', auth });
+    this.gmail = buildGmailClient(config);
   }
 
   async send(message: OutgoingEmail): Promise<SendResult> {

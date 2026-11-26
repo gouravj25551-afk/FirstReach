@@ -259,6 +259,53 @@ export function findFollowUpCandidates(db: Db, minDaysAgo: number): StoredDraft[
   return rows.map(rowToStoredDraft);
 }
 
+/** Sent drafts with no reply recorded yet and a Gmail thread to check. */
+export function listSentAwaitingReply(db: Db): StoredDraft[] {
+  const rows = db
+    .prepare(
+      `${SELECT_JOINED} WHERE d.status = 'sent' AND d.replied_at IS NULL AND d.thread_id IS NOT NULL`,
+    )
+    .all() as DraftRow[];
+  return rows.map(rowToStoredDraft);
+}
+
+export interface MarkRepliedResult {
+  draft: StoredDraft;
+  /** The pending follow-up (if any) this reply cancelled, by rejecting it. */
+  cancelledFollowUpId: number | null;
+}
+
+/**
+ * Records a reply and cancels whatever follow-up is still pending for this
+ * exact original (if one was ever generated) — rejecting it rather than
+ * deleting it, so there's a visible record of why it was cancelled. A
+ * follow-up that was already sent is left alone; there's nothing to cancel.
+ */
+export function markReplied(db: Db, id: number, repliedAt: string): MarkRepliedResult {
+  requireDraft(db, id);
+  const now = new Date().toISOString();
+  db.prepare(`UPDATE drafts SET replied_at = ?, updated_at = ? WHERE id = ?`).run(
+    repliedAt,
+    now,
+    id,
+  );
+
+  const pendingFollowUp = db
+    .prepare(`SELECT id FROM drafts WHERE follow_up_of = ? AND status IN ('draft', 'approved')`)
+    .get(id) as { id: number } | undefined;
+
+  let cancelledFollowUpId: number | null = null;
+  if (pendingFollowUp) {
+    db.prepare(`UPDATE drafts SET status = 'rejected', updated_at = ? WHERE id = ?`).run(
+      now,
+      pendingFollowUp.id,
+    );
+    cancelledFollowUpId = pendingFollowUp.id;
+  }
+
+  return { draft: requireDraft(db, id), cancelledFollowUpId };
+}
+
 function requireDraft(db: Db, id: number): StoredDraft {
   const draft = getDraft(db, id);
   if (!draft) throw new DraftNotFoundError(`No draft with id ${id}.`);

@@ -15,6 +15,7 @@ import {
   getDraft,
   InvalidRecipientError,
   listDrafts,
+  markReplied,
   regenerateDraftContent,
   rejectDraft,
   setRecipientEmail,
@@ -23,6 +24,7 @@ import {
 import { addOptOut, listOptOuts } from './pipeline/opt-outs.js';
 import { runFollowUpCheck } from './pipeline/follow-up-job.js';
 import { createSendProvider } from './send/provider-factory.js';
+import { checkGmailReplies, checkSmtpRepliesStub } from './send/reply-detection.js';
 import { buildSendPreview, sendApprovedDrafts } from './send/send-service.js';
 
 function logStageUsage(label: string, stage: string, usage: CompletionUsage): void {
@@ -348,6 +350,37 @@ export function createServer(deps: ServerDeps): Express {
       res.json(result);
     } catch (error) {
       res.status(500).json({ error: (error as Error).message });
+    }
+  });
+
+  // Gmail: actually checks the thread. SMTP: a documented no-op — see
+  // README "Reply detection". Either way, replying cancels any pending
+  // follow-up for that company.
+  app.post('/api/replies/check', async (_req, res) => {
+    try {
+      const result =
+        deps.env.SEND_PROVIDER === 'gmail' && !deps.env.DRY_RUN
+          ? await checkGmailReplies(deps.db, deps.env)
+          : checkSmtpRepliesStub();
+      res.json(result);
+    } catch (error) {
+      res.status(500).json({ error: (error as Error).message });
+    }
+  });
+
+  // The manual fallback for everyone — the only path at all for SMTP users,
+  // and a backstop for Gmail if automatic detection ever misses one.
+  app.post('/api/drafts/:id/mark-replied', (req, res) => {
+    const id = DraftIdParamSchema.safeParse(req.params.id);
+    if (!id.success) {
+      res.status(400).json({ error: 'Invalid draft id' });
+      return;
+    }
+    try {
+      const result = markReplied(deps.db, id.data, new Date().toISOString());
+      res.json(result);
+    } catch (error) {
+      handleDraftError(error, res);
     }
   });
 
