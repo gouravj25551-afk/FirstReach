@@ -57,6 +57,8 @@ function migrate(db: Db): void {
   ensureColumn(db, 'drafts', 'message_id', 'TEXT');
   ensureColumn(db, 'drafts', 'thread_id', 'TEXT');
   ensureColumn(db, 'drafts', 'send_error', 'TEXT');
+  ensureColumn(db, 'drafts', 'follow_up_of', 'INTEGER REFERENCES drafts(id)');
+  ensureColumn(db, 'drafts', 'replied_at', 'TEXT');
 
   // Hard rule, enforced at the database level (not just in application
   // code): a draft can only ever be marked "sent" if it was "approved"
@@ -68,6 +70,12 @@ function migrate(db: Db): void {
     BEGIN
       SELECT RAISE(FAIL, 'Only approved drafts can be marked sent');
     END;
+
+    -- Hard rule: only one follow-up per company, ever. A partial unique
+    -- index means this is enforced by SQLite itself, not just by the
+    -- application code that checks before generating one.
+    CREATE UNIQUE INDEX IF NOT EXISTS one_follow_up_per_company
+      ON drafts(company_id) WHERE follow_up_of IS NOT NULL;
   `);
 }
 

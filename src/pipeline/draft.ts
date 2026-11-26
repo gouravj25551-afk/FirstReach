@@ -109,6 +109,61 @@ export async function draft(
   return { draft: data, usage };
 }
 
+export interface OriginalEmail {
+  subject: string;
+  body: string;
+}
+
+/**
+ * A brief nudge referencing the original email, through the same provider
+ * channel (and the same structural/invented-fact checks) as the first
+ * draft. The prompt hands over the exact original text and forbids adding
+ * anything beyond it — there is no new role/profile/project data to draw
+ * from here on purpose.
+ */
+export async function followUpDraft(
+  companyId: string | number,
+  role: DraftableRole,
+  profile: Profile,
+  original: OriginalEmail,
+  provider: AiProvider,
+): Promise<DraftOutcome> {
+  const jobId = `draft-followup-${companyId}-${randomUUID()}`;
+
+  const { data, usage } = await provider.complete({
+    stage: 'draft',
+    jobId,
+    prompt: buildFollowUpPrompt(role, profile, original),
+    schema: EmailDraftSchema,
+    responseSchemaDescription: '{ "subject": string, "body": string } — a brief 5-7 line follow-up',
+    context: { companyId, role, profile, original, followUp: true },
+  });
+
+  assertValidDraftContent(data, role);
+
+  return { draft: data, usage };
+}
+
+function buildFollowUpPrompt(
+  role: DraftableRole,
+  profile: Profile,
+  original: OriginalEmail,
+): string {
+  return (
+    `You (${profile.name}) emailed ${role.company} about the "${role.title}" role and got no reply. ` +
+    'Write a brief, polite follow-up (5-7 lines) nudging them, referencing that you wrote before.\n\n' +
+    'The exact email you already sent:\n' +
+    `"""\nSubject: ${original.subject}\n\n${original.body}\n"""\n\n` +
+    'Rules:\n' +
+    '- Do NOT introduce any new facts, projects, or claims beyond what is in the original email above.\n' +
+    '- Keep it short and low-pressure — a brief nudge, not a new pitch.\n' +
+    '- Reference the specific role and company by name.\n' +
+    '- Friendly, concise, no generic filler ("I hope this email finds you well").\n' +
+    '- End with a clear, low-friction ask.\n\n' +
+    'Respond with a subject line and the email body.'
+  );
+}
+
 function buildDraftPrompt(role: DraftableRole, profile: Profile, project: Project): string {
   return (
     `Write a short, specific cold email (5-7 lines in the body) from ${profile.name} to ${role.company} ` +

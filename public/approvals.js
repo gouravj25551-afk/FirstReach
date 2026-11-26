@@ -36,6 +36,12 @@ function buildCard(draftItem) {
   status.className = `status status-${draftItem.status}`;
   status.textContent = draftItem.status;
   header.append(title, status);
+  if (draftItem.followUpOf) {
+    const followUpTag = document.createElement('span');
+    followUpTag.className = 'status';
+    followUpTag.textContent = `follow-up of #${draftItem.followUpOf}`;
+    header.appendChild(followUpTag);
+  }
   card.appendChild(header);
 
   const editable = draftItem.status === 'draft';

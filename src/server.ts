@@ -21,6 +21,7 @@ import {
   StatusTransitionError,
 } from './pipeline/drafts.js';
 import { addOptOut, listOptOuts } from './pipeline/opt-outs.js';
+import { runFollowUpCheck } from './pipeline/follow-up-job.js';
 import { createSendProvider } from './send/provider-factory.js';
 import { buildSendPreview, sendApprovedDrafts } from './send/send-service.js';
 
@@ -332,6 +333,19 @@ export function createServer(deps: ServerDeps): Express {
         body.data.draftIds,
       );
       res.json({ results });
+    } catch (error) {
+      res.status(500).json({ error: (error as Error).message });
+    }
+  });
+
+  // The same check node-cron runs once a day — exposed manually so it can be
+  // exercised without waiting a real day. Never sends anything; it only
+  // creates follow-up drafts for the user to review like any other draft.
+  app.post('/api/follow-ups/check', async (_req, res) => {
+    try {
+      const { profile } = await loadProfile(deps.env.PROFILE_PATH);
+      const result = await runFollowUpCheck(deps.db, deps.env, deps.providers, profile);
+      res.json(result);
     } catch (error) {
       res.status(500).json({ error: (error as Error).message });
     }

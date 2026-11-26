@@ -58,6 +58,11 @@ const envSchema = z.object({
   SENDER_EMAIL: optionalString(),
   DRY_RUN: envBoolean(false),
   DAILY_SEND_LIMIT: z.coerce.number().int().positive().default(20),
+
+  // --- Follow-up (Phase 3) ---
+  FOLLOW_UP_DELAY_DAYS: z.coerce.number().int().positive().default(7),
+  // Standard 5-field cron syntax, checked once a day by default (09:00 server time).
+  FOLLOW_UP_CRON_SCHEDULE: z.string().min(1).default('0 9 * * *'),
 });
 
 export type Env = z.infer<typeof envSchema>;

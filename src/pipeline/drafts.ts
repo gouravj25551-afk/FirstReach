@@ -19,6 +19,9 @@ export interface StoredDraft {
   messageId: string | null;
   threadId: string | null;
   sendError: string | null;
+  /** The original draft this is a follow-up to, if any. */
+  followUpOf: number | null;
+  repliedAt: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -43,6 +46,8 @@ interface DraftRow {
   message_id: string | null;
   thread_id: string | null;
   send_error: string | null;
+  follow_up_of: number | null;
+  replied_at: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -64,6 +69,8 @@ function rowToStoredDraft(row: DraftRow): StoredDraft {
     messageId: row.message_id,
     threadId: row.thread_id,
     sendError: row.send_error,
+    followUpOf: row.follow_up_of,
+    repliedAt: row.replied_at,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -72,7 +79,8 @@ function rowToStoredDraft(row: DraftRow): StoredDraft {
 const SELECT_JOINED = `
   SELECT d.id, d.company_id, d.role_id, c.name AS company_name, r.title AS role_title,
          r.source_url, r.apply_url, d.subject, d.body, d.status, d.recipient_email,
-         d.sent_at, d.message_id, d.thread_id, d.send_error, d.created_at, d.updated_at
+         d.sent_at, d.message_id, d.thread_id, d.send_error, d.follow_up_of, d.replied_at,
+         d.created_at, d.updated_at
   FROM drafts d
   JOIN companies c ON c.id = d.company_id
   JOIN roles r ON r.id = d.role_id
@@ -80,15 +88,21 @@ const SELECT_JOINED = `
 
 export function createDraft(
   db: Db,
-  input: { companyId: number; roleId: number; subject: string; body: string },
+  input: {
+    companyId: number;
+    roleId: number;
+    subject: string;
+    body: string;
+    followUpOf?: number;
+  },
 ): StoredDraft {
   const now = new Date().toISOString();
   const result = db
     .prepare(
-      `INSERT INTO drafts (company_id, role_id, subject, body, status, created_at, updated_at)
-       VALUES (@companyId, @roleId, @subject, @body, 'draft', @now, @now)`,
+      `INSERT INTO drafts (company_id, role_id, subject, body, status, follow_up_of, created_at, updated_at)
+       VALUES (@companyId, @roleId, @subject, @body, 'draft', @followUpOf, @now, @now)`,
     )
-    .run({ ...input, now });
+    .run({ ...input, followUpOf: input.followUpOf ?? null, now });
 
   const created = getDraft(db, Number(result.lastInsertRowid));
   if (!created) throw new Error('Failed to read back the draft that was just created.');
@@ -214,6 +228,35 @@ export function countSentToday(db: Db): number {
     )
     .get() as { n: number };
   return row.n;
+}
+
+/** Hard rule: only one follow-up per company, ever — also enforced by a DB unique index (see store.ts). */
+export function hasFollowUpForCompany(db: Db, companyId: number): boolean {
+  const row = db
+    .prepare(`SELECT 1 FROM drafts WHERE company_id = ? AND follow_up_of IS NOT NULL`)
+    .get(companyId);
+  return row !== undefined;
+}
+
+/**
+ * Original (non-follow-up) sends old enough for a follow-up, with no reply
+ * recorded yet and no follow-up already made for that company. Opt-outs are
+ * filtered by the caller (opt_outs normalizes case; recipient_email here
+ * doesn't, so that comparison belongs in JS, not SQL).
+ */
+export function findFollowUpCandidates(db: Db, minDaysAgo: number): StoredDraft[] {
+  const rows = db
+    .prepare(
+      `${SELECT_JOINED}
+       WHERE d.status = 'sent'
+         AND d.follow_up_of IS NULL
+         AND d.replied_at IS NULL
+         AND d.recipient_email IS NOT NULL
+         AND julianday('now') - julianday(d.sent_at) >= ?
+         AND d.company_id NOT IN (SELECT company_id FROM drafts WHERE follow_up_of IS NOT NULL)`,
+    )
+    .all(minDaysAgo) as DraftRow[];
+  return rows.map(rowToStoredDraft);
 }
 
 function requireDraft(db: Db, id: number): StoredDraft {

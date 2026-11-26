@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { assertValidDraftContent, draft, DraftValidationError } from '../../src/pipeline/draft.js';
+import {
+  assertValidDraftContent,
+  draft,
+  DraftValidationError,
+  followUpDraft,
+} from '../../src/pipeline/draft.js';
 import type { AiProvider, CompletionRequest, CompletionResult } from '../../src/ai/types.js';
 
 const role = {
@@ -128,5 +133,55 @@ describe('draft', () => {
         role,
       ),
     ).not.toThrow();
+  });
+});
+
+describe('followUpDraft', () => {
+  const original = {
+    subject: 'Fintech Backend Intern at Acme Fintech',
+    body:
+      'Hi Acme Fintech team,\n' +
+      "I'd love to apply for the Fintech Backend Intern role.\n" +
+      'I built ledgerlite, a small double-entry ledger library.\n' +
+      'Would you be open to a quick chat?\n' +
+      'Thanks for your time.',
+  };
+
+  it('hands the original email to the provider and forbids new facts', async () => {
+    let seenPrompt = '';
+    let seenContext: unknown;
+    const provider: AiProvider = {
+      name: 'fake',
+      complete: async (request) => {
+        seenPrompt = request.prompt;
+        seenContext = request.context;
+        return {
+          data: request.schema.parse({
+            subject: 'Following up: Fintech Backend Intern at Acme Fintech',
+            body:
+              'Hi Acme Fintech team,\n' +
+              'Just following up on my note about the Acme Fintech Backend Intern role.\n' +
+              'No new details to add — still very interested.\n' +
+              'Would you be open to a quick chat?\n' +
+              'Thanks again for your time.',
+          }),
+          usage: { inputTokens: 5, outputTokens: 5, costUsd: 0 },
+        };
+      },
+    };
+
+    const outcome = await followUpDraft(42, role, profile, original, provider);
+
+    expect(seenPrompt).toContain(original.body);
+    expect(seenPrompt).toMatch(/do not introduce any new facts/i);
+    expect(seenContext).toMatchObject({ companyId: 42, followUp: true });
+    expect(outcome.draft.subject).toContain('Acme Fintech');
+  });
+
+  it('applies the same structural validation as a first-touch draft', async () => {
+    const provider = fakeProvider({ subject: 'Hi', body: 'Too short.' });
+    await expect(followUpDraft(42, role, profile, original, provider)).rejects.toThrow(
+      DraftValidationError,
+    );
   });
 });

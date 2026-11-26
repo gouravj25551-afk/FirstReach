@@ -63,6 +63,7 @@ function testDeps(overrides: Partial<ServerDeps> = {}): ServerDeps {
       DRY_RUN: true, // /api/send/confirm must never touch a real provider in tests
       SENDER_EMAIL: 'priya@example.com',
       DAILY_SEND_LIMIT: 20,
+      FOLLOW_UP_DELAY_DAYS: 7,
     } as Env,
     providers: {
       plan: unusedProvider('plan'),
@@ -355,6 +356,35 @@ describe('createServer', () => {
       const body = await confirmResponse.json();
       expect(body.results[0]).toMatchObject({ ok: false });
       expect(body.results[0].error).toMatch(/not "approved"/);
+    });
+  });
+
+  describe('/api/follow-ups/check', () => {
+    it('creates a follow-up draft for a send old enough with no reply', async () => {
+      const deps = testDeps();
+      const baseUrl = await listen(deps);
+      const { roleId, companyId } = seedRole(deps.db);
+
+      const created = deps.db
+        .prepare(
+          `INSERT INTO drafts (company_id, role_id, subject, body, status, recipient_email, sent_at, created_at, updated_at)
+           VALUES (?, ?, 'Hi', 'a\nb\nc\nd\ne', 'approved', 'hiring@acme-fintech.example.com', NULL, datetime('now'), datetime('now'))`,
+        )
+        .run(companyId, roleId);
+      const eightDaysAgo = new Date();
+      eightDaysAgo.setUTCDate(eightDaysAgo.getUTCDate() - 8);
+      deps.db
+        .prepare(`UPDATE drafts SET status = 'sent', sent_at = ? WHERE id = ?`)
+        .run(eightDaysAgo.toISOString(), created.lastInsertRowid);
+
+      deps.providers.draft = stubDraftProvider(VALID_BODY, 'Following up');
+
+      const response = await fetch(`${baseUrl}/api/follow-ups/check`, { method: 'POST' });
+      const result = await response.json();
+
+      expect(response.status).toBe(200);
+      expect(result.created).toHaveLength(1);
+      expect(result.created[0].followUpOf).toBe(Number(created.lastInsertRowid));
     });
   });
 });

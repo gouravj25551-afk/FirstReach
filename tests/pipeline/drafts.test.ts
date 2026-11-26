@@ -5,7 +5,9 @@ import {
   createDraft,
   DraftNotFoundError,
   editDraftContent,
+  findFollowUpCandidates,
   getDraft,
+  hasFollowUpForCompany,
   InvalidRecipientError,
   listDrafts,
   markSendFailed,
@@ -257,6 +259,89 @@ describe('drafts store', () => {
 
       markSendFailed(db, b.id, 'boom');
       expect(countSentToday(db)).toBe(1);
+    });
+  });
+
+  describe('follow-up eligibility', () => {
+    function sentDaysAgo(days: number): string {
+      const date = new Date();
+      date.setUTCDate(date.getUTCDate() - days);
+      return date.toISOString();
+    }
+
+    function setupSentDraft(
+      daysAgo: number,
+      recipientEmail: string = 'hiring@acme-fintech.example.com',
+    ): number {
+      setupDbWithOneRole();
+      const created = createDraft(db, draftInput());
+      if (recipientEmail) setRecipientEmail(db, created.id, recipientEmail);
+      approveDraft(db, created.id);
+      markSent(db, created.id, {
+        sentAt: sentDaysAgo(daysAgo),
+        messageId: 'msg-1',
+        threadId: null,
+      });
+      return created.id;
+    }
+
+    it('finds a send old enough with no reply', () => {
+      const id = setupSentDraft(8);
+      const candidates = findFollowUpCandidates(db, 7);
+      expect(candidates.map((c) => c.id)).toEqual([id]);
+    });
+
+    it('excludes a send that is not old enough yet', () => {
+      setupSentDraft(3);
+      expect(findFollowUpCandidates(db, 7)).toEqual([]);
+    });
+
+    it('excludes a send with a reply already recorded', () => {
+      const id = setupSentDraft(8);
+      db.prepare(`UPDATE drafts SET replied_at = ? WHERE id = ?`).run(new Date().toISOString(), id);
+      expect(findFollowUpCandidates(db, 7)).toEqual([]);
+    });
+
+    it('excludes a send with no recipient email', () => {
+      setupSentDraft(8, '');
+      expect(findFollowUpCandidates(db, 7)).toEqual([]);
+    });
+
+    it('excludes a company that already has a follow-up', () => {
+      const id = setupSentDraft(8);
+      const original = getDraft(db, id)!;
+      createDraft(db, {
+        companyId: original.companyId,
+        roleId: original.roleId,
+        subject: 'Follow-up',
+        body: 'a\nb\nc\nd\ne',
+        followUpOf: id,
+      });
+
+      expect(hasFollowUpForCompany(db, original.companyId)).toBe(true);
+      expect(findFollowUpCandidates(db, 7)).toEqual([]);
+    });
+
+    it('refuses a second follow-up for the same company at the database level', () => {
+      const id = setupSentDraft(8);
+      const original = getDraft(db, id)!;
+      createDraft(db, {
+        companyId: original.companyId,
+        roleId: original.roleId,
+        subject: 'First follow-up',
+        body: 'a\nb\nc\nd\ne',
+        followUpOf: id,
+      });
+
+      expect(() =>
+        createDraft(db, {
+          companyId: original.companyId,
+          roleId: original.roleId,
+          subject: 'Second follow-up',
+          body: 'a\nb\nc\nd\ne',
+          followUpOf: id,
+        }),
+      ).toThrow(/UNIQUE constraint failed/);
     });
   });
 });
