@@ -8,7 +8,9 @@ describe('loadEnv', () => {
     expect(env.AI_PROVIDER).toBe('anthropic');
     expect(env.MAX_PAGES_PER_RUN).toBe(25);
     expect(env.MAX_SEARCHES_PER_RUN).toBe(5);
-    expect(env.DAILY_SEND_CAP).toBe(20);
+    expect(env.DAILY_SEND_LIMIT).toBe(20);
+    expect(env.DRY_RUN).toBe(false);
+    expect(env.SEND_PROVIDER).toBe('smtp');
   });
 
   it('honors explicit overrides', () => {
@@ -39,5 +41,11 @@ describe('loadEnv', () => {
     expect(env.AI_MODEL_DRAFT).toBeUndefined();
     expect(env.AI_API_KEY).toBeUndefined();
     expect(env.SMTP_HOST).toBeUndefined();
+  });
+
+  it('parses DRY_RUN=false as false, not as a truthy non-empty string', () => {
+    expect(loadEnv({ DRY_RUN: 'false' }).DRY_RUN).toBe(false);
+    expect(loadEnv({ DRY_RUN: 'true' }).DRY_RUN).toBe(true);
+    expect(loadEnv({ DRY_RUN: '' }).DRY_RUN).toBe(false);
   });
 });

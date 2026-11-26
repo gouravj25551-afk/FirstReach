@@ -6,6 +6,15 @@ import { z } from 'zod';
 const optionalString = () =>
   z.preprocess((value) => (value === '' ? undefined : value), z.string().min(1).optional());
 
+// z.coerce.boolean() is a trap for env vars: Boolean("false") is true in JS,
+// so DRY_RUN=false would coerce to true. Parse the actual string instead.
+const envBoolean = (defaultValue: boolean) =>
+  z.preprocess((value) => {
+    if (value === undefined || value === '') return defaultValue;
+    if (typeof value === 'string') return ['true', '1', 'yes'].includes(value.toLowerCase());
+    return value;
+  }, z.boolean());
+
 const envSchema = z.object({
   PORT: z.coerce.number().int().positive().default(3000),
 
@@ -44,7 +53,11 @@ const envSchema = z.object({
   SMTP_USER: optionalString(),
   SMTP_PASS: optionalString(),
 
-  DAILY_SEND_CAP: z.coerce.number().int().positive().default(20),
+  // --- Sending (Phase 3) ---
+  SEND_PROVIDER: z.enum(['gmail', 'smtp']).default('smtp'),
+  SENDER_EMAIL: optionalString(),
+  DRY_RUN: envBoolean(false),
+  DAILY_SEND_LIMIT: z.coerce.number().int().positive().default(20),
 });
 
 export type Env = z.infer<typeof envSchema>;
