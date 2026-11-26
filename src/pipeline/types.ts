@@ -58,6 +58,11 @@ export const VerifiedRoleSchema = RoleSchema.extend({
   domain: z.string().min(1),
   verified: z.boolean(),
   manualApply: z.boolean(),
+  // Which search channel this role came from — optional so Phase 1-3 code
+  // and tests that never set it keep working unchanged. 'yc' is accepted
+  // now even though no adapter produces it yet (Phase 4 chose to defer the
+  // YC directory adapter — see README).
+  source: z.enum(['google', 'hn', 'yc']).optional(),
 });
 export type VerifiedRole = z.infer<typeof VerifiedRoleSchema>;
 

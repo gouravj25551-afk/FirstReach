@@ -50,6 +50,40 @@ function migrate(db: Db): void {
       reason TEXT,
       created_at TEXT NOT NULL
     );
+
+    -- Populated by a future YC directory adapter (deferred this phase — see
+    -- README). Deliberately empty for now; checkYcPresence() treats an
+    -- empty table as "not checked yet" (unknown), not "not found".
+    CREATE TABLE IF NOT EXISTS yc_companies (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      domain TEXT UNIQUE,
+      description TEXT,
+      source_url TEXT NOT NULL,
+      fetched_at TEXT NOT NULL
+    );
+
+    -- One current row per (company, signal type) — re-checking overwrites
+    -- rather than accumulating history, but always keeps the source URL (or
+    -- lack thereof) and when it was last checked.
+    CREATE TABLE IF NOT EXISTS trust_signals (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      company_id INTEGER NOT NULL REFERENCES companies(id),
+      signal_type TEXT NOT NULL,
+      status TEXT NOT NULL CHECK(status IN ('found', 'not_found', 'unknown', 'skipped_no_key', 'manual_check')),
+      detail TEXT NOT NULL,
+      source_url TEXT,
+      checked_at TEXT NOT NULL,
+      UNIQUE(company_id, signal_type)
+    );
+
+    -- Generic same-day cache so a repeated trust check doesn't refetch a
+    -- page or re-call the search API twice in one calendar day (UTC).
+    CREATE TABLE IF NOT EXISTS fetch_cache (
+      cache_key TEXT PRIMARY KEY,
+      value TEXT NOT NULL,
+      cached_at TEXT NOT NULL
+    );
   `);
 
   ensureColumn(db, 'drafts', 'recipient_email', 'TEXT');
@@ -59,6 +93,9 @@ function migrate(db: Db): void {
   ensureColumn(db, 'drafts', 'send_error', 'TEXT');
   ensureColumn(db, 'drafts', 'follow_up_of', 'INTEGER REFERENCES drafts(id)');
   ensureColumn(db, 'drafts', 'replied_at', 'TEXT');
+  ensureColumn(db, 'roles', 'source_type', 'TEXT');
+  ensureColumn(db, 'companies', 'trust_score', 'INTEGER');
+  ensureColumn(db, 'companies', 'trust_score_checked_at', 'TEXT');
 
   // Hard rule, enforced at the database level (not just in application
   // code): a draft can only ever be marked "sent" if it was "approved"
@@ -101,6 +138,8 @@ export interface StoredRole {
   sourceUrl: string;
   manualApply: boolean;
   verified: boolean;
+  /** Which search channel this role came from — null for rows stored before Phase 4, or if it couldn't be matched. */
+  source: string | null;
 }
 
 interface CompanyRow {
@@ -123,8 +162,8 @@ export function storeRoles(db: Db, roles: VerifiedRole[]): StoredRole[] {
 
   const upsertRole = db.prepare(`
     INSERT INTO roles (
-      company_id, title, location, apply_url, date_posted, source_url, manual_apply, verified, created_at
-    ) VALUES (@companyId, @title, @location, @applyUrl, @datePosted, @sourceUrl, @manualApply, @verified, @createdAt)
+      company_id, title, location, apply_url, date_posted, source_url, manual_apply, verified, source_type, created_at
+    ) VALUES (@companyId, @title, @location, @applyUrl, @datePosted, @sourceUrl, @manualApply, @verified, @sourceType, @createdAt)
     ON CONFLICT(company_id, apply_url) DO NOTHING
     RETURNING id
   `);
@@ -144,6 +183,7 @@ export function storeRoles(db: Db, roles: VerifiedRole[]): StoredRole[] {
         sourceUrl: role.source_url,
         manualApply: role.manualApply ? 1 : 0,
         verified: role.verified ? 1 : 0,
+        sourceType: role.source ?? null,
         createdAt: now,
       }) as RoleIdRow | undefined;
 
@@ -159,6 +199,7 @@ export function storeRoles(db: Db, roles: VerifiedRole[]): StoredRole[] {
           sourceUrl: role.source_url,
           manualApply: role.manualApply,
           verified: role.verified,
+          source: role.source ?? null,
         });
       }
     }
@@ -173,7 +214,7 @@ export function getStoredRole(db: Db, roleId: number): StoredRole | undefined {
     .prepare(
       `
       SELECT r.id, r.company_id, c.name AS company_name, r.title, r.location, r.apply_url,
-             r.date_posted, r.source_url, r.manual_apply, r.verified
+             r.date_posted, r.source_url, r.manual_apply, r.verified, r.source_type
       FROM roles r
       JOIN companies c ON c.id = r.company_id
       WHERE r.id = ?
@@ -191,6 +232,7 @@ export function getStoredRole(db: Db, roleId: number): StoredRole | undefined {
         source_url: string;
         manual_apply: number;
         verified: number;
+        source_type: string | null;
       }
     | undefined;
 
@@ -207,5 +249,6 @@ export function getStoredRole(db: Db, roleId: number): StoredRole | undefined {
     sourceUrl: row.source_url,
     manualApply: row.manual_apply === 1,
     verified: row.verified === 1,
+    source: row.source_type,
   };
 }

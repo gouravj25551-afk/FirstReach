@@ -45,7 +45,17 @@ export async function runPipeline(
   );
 
   const extractOutcome = await extract(pages, providers.extract);
-  const verifiedRoles = await verify(extractOutcome.roles, { fetchImpl });
+
+  // Best-effort: the AI is instructed to echo the page's own URL back as
+  // source_url, so this usually matches exactly. If it doesn't, the role
+  // just has no recorded source — never fatal, only affects the source filter.
+  const sourceByUrl = new Map(searchResults.map((result) => [result.url, result.source]));
+  const rolesWithSource = extractOutcome.roles.map((role) => ({
+    ...role,
+    source: sourceByUrl.get(role.source_url),
+  }));
+
+  const verifiedRoles = await verify(rolesWithSource, { fetchImpl });
   const stored = storeRoles(db, verifiedRoles);
 
   return {
