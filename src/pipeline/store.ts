@@ -111,6 +111,11 @@ function migrate(db: Db): void {
   ensureColumn(db, 'roles', 'source_type', 'TEXT');
   ensureColumn(db, 'companies', 'trust_score', 'INTEGER');
   ensureColumn(db, 'companies', 'trust_score_checked_at', 'TEXT');
+  // Set for companies that entered the database some way other than
+  // having a role stored (currently only the YC seed list — Phase 6).
+  // Companies found via the normal pipeline stay NULL here; their
+  // provenance is on each of their roles' source_type instead.
+  ensureColumn(db, 'companies', 'source', 'TEXT');
 
   // Hard rule, enforced at the database level (not just in application
   // code): a draft can only ever be marked "sent" if it was "approved"
@@ -274,6 +279,8 @@ export interface StoredCompany {
   domain: string;
   trustScore: number | null;
   trustScoreCheckedAt: string | null;
+  /** Non-null only for companies that entered the database some other way than a stored role (currently: 'yc-seed'). */
+  source: string | null;
 }
 
 interface CompanyDetailRow {
@@ -282,12 +289,13 @@ interface CompanyDetailRow {
   domain: string;
   trust_score: number | null;
   trust_score_checked_at: string | null;
+  source: string | null;
 }
 
 export function getCompany(db: Db, companyId: number): StoredCompany | undefined {
   const row = db
     .prepare(
-      `SELECT id, name, domain, trust_score, trust_score_checked_at FROM companies WHERE id = ?`,
+      `SELECT id, name, domain, trust_score, trust_score_checked_at, source FROM companies WHERE id = ?`,
     )
     .get(companyId) as CompanyDetailRow | undefined;
 
@@ -298,5 +306,6 @@ export function getCompany(db: Db, companyId: number): StoredCompany | undefined
     domain: row.domain,
     trustScore: row.trust_score,
     trustScoreCheckedAt: row.trust_score_checked_at,
+    source: row.source,
   };
 }

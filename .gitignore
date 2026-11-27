@@ -12,6 +12,10 @@ dist/
 # Personal profile used for drafting (copy from profile.example.md)
 profile.md
 
+# Your own YC seed list (copy from yc-seed.example.csv)
+yc-seed.csv
+yc-seed.json
+
 # SQLite database and pipeline artifacts
 *.sqlite
 *.sqlite3
