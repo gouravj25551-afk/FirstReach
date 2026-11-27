@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { describeRunError, emptyStateMessage } from '../../public/ui-utils.js';
+import {
+  describeRunError,
+  emptyStateMessage,
+  signalStatusBadge,
+  trustScoreBadge,
+} from '../../public/ui-utils.js';
 
 describe('describeRunError', () => {
   it('attaches a hint for an AI shape-mismatch error', () => {
@@ -65,5 +70,54 @@ describe('emptyStateMessage', () => {
 
   it('falls back to a generic message for an unknown kind', () => {
     expect(emptyStateMessage('something-else')).toBe('Nothing here yet.');
+  });
+});
+
+describe('trustScoreBadge', () => {
+  it('shows "Unknown" as neutral, never a warning color, for null', () => {
+    expect(trustScoreBadge(null)).toEqual({ label: 'Unknown', className: 'badge-neutral' });
+  });
+
+  it('shows "Unknown" as neutral for undefined too', () => {
+    expect(trustScoreBadge(undefined)).toEqual({ label: 'Unknown', className: 'badge-neutral' });
+  });
+
+  it('is success-colored at and above 70', () => {
+    expect(trustScoreBadge(70)).toEqual({ label: '70/100', className: 'badge-success' });
+    expect(trustScoreBadge(100)).toEqual({ label: '100/100', className: 'badge-success' });
+  });
+
+  it('is warning-colored from 40 up to 69', () => {
+    expect(trustScoreBadge(40)).toEqual({ label: '40/100', className: 'badge-warning' });
+    expect(trustScoreBadge(69)).toEqual({ label: '69/100', className: 'badge-warning' });
+  });
+
+  it('is danger-colored below 40', () => {
+    expect(trustScoreBadge(39)).toEqual({ label: '39/100', className: 'badge-danger' });
+    expect(trustScoreBadge(0)).toEqual({ label: '0/100', className: 'badge-danger' });
+  });
+});
+
+describe('signalStatusBadge', () => {
+  it('is success-colored for found', () => {
+    expect(signalStatusBadge('found')).toEqual({ label: 'found', className: 'badge-success' });
+  });
+
+  it('is danger-colored for not_found', () => {
+    expect(signalStatusBadge('not_found')).toEqual({
+      label: 'not found',
+      className: 'badge-danger',
+    });
+  });
+
+  it.each(['unknown', 'skipped_no_key', 'manual_check'])(
+    'is neutral, never a warning color, for %s',
+    (status) => {
+      expect(signalStatusBadge(status).className).toBe('badge-neutral');
+    },
+  );
+
+  it('humanizes underscores in the label', () => {
+    expect(signalStatusBadge('skipped_no_key').label).toBe('skipped no key');
   });
 });

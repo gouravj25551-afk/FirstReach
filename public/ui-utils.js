@@ -59,3 +59,38 @@ export function emptyStateMessage(kind, details = {}) {
   }
   return 'Nothing here yet.';
 }
+
+/**
+ * The trust score as a single number + label, color-coded by range — but
+ * color is always paired with the number/label text, never the only
+ * signal. "Unknown" (score === null) is always neutral, never a warning
+ * color — missing data isn't evidence against a company.
+ */
+export function trustScoreBadge(score) {
+  if (score === null || score === undefined) {
+    return { label: 'Unknown', className: 'badge-neutral' };
+  }
+  if (score >= 70) {
+    return { label: `${score}/100`, className: 'badge-success' };
+  }
+  if (score >= 40) {
+    return { label: `${score}/100`, className: 'badge-warning' };
+  }
+  return { label: `${score}/100`, className: 'badge-danger' };
+}
+
+const SIGNAL_STATUS_BADGES = {
+  found: 'badge-success',
+  not_found: 'badge-danger',
+  unknown: 'badge-neutral',
+  skipped_no_key: 'badge-neutral',
+  manual_check: 'badge-neutral',
+};
+
+/** Per-signal status badge — unknown/skipped/manual are all neutral, never red. */
+export function signalStatusBadge(status) {
+  return {
+    label: status.replace(/_/g, ' '),
+    className: SIGNAL_STATUS_BADGES[status] ?? 'badge-neutral',
+  };
+}

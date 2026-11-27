@@ -1,4 +1,9 @@
-import { describeRunError, emptyStateMessage } from './ui-utils.js';
+import {
+  describeRunError,
+  emptyStateMessage,
+  signalStatusBadge,
+  trustScoreBadge,
+} from './ui-utils.js';
 
 const form = document.getElementById('search-form');
 const submitBtn = form.querySelector('button[type="submit"]');
@@ -165,12 +170,12 @@ function trustCell(role) {
   const cell = document.createElement('td');
   const button = document.createElement('button');
   button.textContent = 'Trust';
-  button.addEventListener('click', () => toggleTrustCard(button, role.companyId));
+  button.addEventListener('click', () => toggleTrustCard(button, role));
   cell.appendChild(button);
   return cell;
 }
 
-async function toggleTrustCard(button, companyId) {
+async function toggleTrustCard(button, role) {
   const row = button.closest('tr');
   const existing = row.nextElementSibling;
   // This row's trust-card sibling (if any) is always for this same role's
@@ -188,37 +193,42 @@ async function toggleTrustCard(button, companyId) {
   trustRow.appendChild(cell);
   row.after(trustRow);
 
-  await loadTrustCard(cell, companyId);
+  await loadTrustCard(cell, role);
 }
 
-async function loadTrustCard(cell, companyId) {
+async function loadTrustCard(cell, role) {
   try {
-    const response = await fetch(`/api/companies/${companyId}/trust`);
+    const response = await fetch(`/api/companies/${role.companyId}/trust`);
     const data = await response.json();
     if (!response.ok) throw new Error(data.error ?? `Request failed (${response.status})`);
-    cell.replaceChildren(buildCompanyTrustCard(data, cell, companyId));
+    cell.replaceChildren(buildCompanyTrustCard(data, cell, role));
   } catch (error) {
     cell.textContent = `Could not load trust info: ${error.message}`;
   }
 }
 
-/** The company card: never a bare number — always the breakdown alongside it. */
-function buildCompanyTrustCard(data, cell, companyId) {
+/** Name and role first, the score as one number+label, breakdown behind a
+ * details toggle, manual-check links always visible either way. */
+function buildCompanyTrustCard(data, cell, role) {
   const card = document.createElement('div');
   card.className = 'company-card';
 
   const header = document.createElement('header');
+  const titleGroup = document.createElement('div');
   const name = document.createElement('strong');
   name.textContent = data.company.name;
-  const score = document.createElement('span');
-  if (data.trust.score === null) {
-    score.className = 'trust-score unknown';
-    score.textContent = 'Trust: unknown';
-  } else {
-    score.className = 'trust-score';
-    score.textContent = `Trust: ${data.trust.score}/100`;
+  titleGroup.appendChild(name);
+  if (role?.title) {
+    const roleTitle = document.createElement('div');
+    roleTitle.className = 'muted';
+    roleTitle.textContent = role.title;
+    titleGroup.appendChild(roleTitle);
   }
-  header.append(name, score);
+  const scoreBadge = trustScoreBadge(data.trust.score);
+  const score = document.createElement('span');
+  score.className = `badge ${scoreBadge.className}`;
+  score.textContent = `Trust: ${scoreBadge.label}`;
+  header.append(titleGroup, score);
   card.appendChild(header);
 
   if (data.trust.breakdown.length === 0) {
@@ -227,7 +237,11 @@ function buildCompanyTrustCard(data, cell, companyId) {
     note.textContent = 'Not checked yet.';
     card.appendChild(note);
   } else {
-    card.appendChild(buildBreakdownList(data.trust.breakdown));
+    const details = document.createElement('details');
+    const summary = document.createElement('summary');
+    summary.textContent = `Details (${data.trust.breakdown.length} signals)`;
+    details.append(summary, buildBreakdownList(data.trust.breakdown));
+    card.appendChild(details);
   }
 
   const actions = document.createElement('div');
@@ -240,10 +254,12 @@ function buildCompanyTrustCard(data, cell, companyId) {
     checkBtn.disabled = true;
     checkBtn.textContent = 'Checking…';
     try {
-      const response = await fetch(`/api/companies/${companyId}/trust/check`, { method: 'POST' });
+      const response = await fetch(`/api/companies/${role.companyId}/trust/check`, {
+        method: 'POST',
+      });
       const refreshed = await response.json();
       if (!response.ok) throw new Error(refreshed.error ?? `Request failed (${response.status})`);
-      cell.replaceChildren(buildCompanyTrustCard(refreshed, cell, companyId));
+      cell.replaceChildren(buildCompanyTrustCard(refreshed, cell, role));
     } catch (error) {
       checkBtn.disabled = false;
       checkBtn.textContent = 'Check trust signals';
@@ -283,9 +299,10 @@ function buildBreakdownList(breakdown) {
   list.className = 'trust-breakdown';
   for (const item of breakdown) {
     const li = document.createElement('li');
+    const statusBadge = signalStatusBadge(item.status);
     const badge = document.createElement('span');
-    badge.className = `signal-status signal-status-${item.status}`;
-    badge.textContent = item.status.replace(/_/g, ' ');
+    badge.className = `badge ${statusBadge.className}`;
+    badge.textContent = statusBadge.label;
     li.append(badge, document.createTextNode(`${signalLabel(item.signalType)}: ${item.detail} `));
     if (item.sourceUrl) {
       const link = document.createElement('a');

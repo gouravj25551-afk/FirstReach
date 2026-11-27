@@ -33,16 +33,19 @@
       .company-card header {
         display: flex;
         justify-content: space-between;
-        align-items: baseline;
+        align-items: flex-start;
         gap: var(--space-2);
       }
-      .trust-score {
-        font-weight: 600;
+      .company-card summary {
+        cursor: pointer;
+        font-size: var(--text-sm);
+        color: var(--color-text-muted);
+        margin-top: var(--space-2);
       }
       .trust-breakdown {
         list-style: none;
         padding: 0;
-        margin: var(--space-2) 0;
+        margin: var(--space-2) 0 0;
       }
       .trust-breakdown li {
         padding: var(--space-1) 0;
