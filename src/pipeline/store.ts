@@ -252,3 +252,36 @@ export function getStoredRole(db: Db, roleId: number): StoredRole | undefined {
     source: row.source_type,
   };
 }
+
+export interface StoredCompany {
+  id: number;
+  name: string;
+  domain: string;
+  trustScore: number | null;
+  trustScoreCheckedAt: string | null;
+}
+
+interface CompanyDetailRow {
+  id: number;
+  name: string;
+  domain: string;
+  trust_score: number | null;
+  trust_score_checked_at: string | null;
+}
+
+export function getCompany(db: Db, companyId: number): StoredCompany | undefined {
+  const row = db
+    .prepare(
+      `SELECT id, name, domain, trust_score, trust_score_checked_at FROM companies WHERE id = ?`,
+    )
+    .get(companyId) as CompanyDetailRow | undefined;
+
+  if (!row) return undefined;
+  return {
+    id: row.id,
+    name: row.name,
+    domain: row.domain,
+    trustScore: row.trust_score,
+    trustScoreCheckedAt: row.trust_score_checked_at,
+  };
+}

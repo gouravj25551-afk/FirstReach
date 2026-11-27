@@ -8,6 +8,8 @@ import type { VerifiedRole } from '../src/pipeline/types.js';
 
 const PROFILE_FIXTURE_PATH = new URL('./fixtures/profile/valid-profile.md', import.meta.url)
   .pathname;
+const TRUST_WEIGHTS_FIXTURE_PATH = new URL('./fixtures/trust-weights.json', import.meta.url)
+  .pathname;
 
 function unusedProvider(name: string): AiProvider {
   return {
@@ -64,6 +66,7 @@ function testDeps(overrides: Partial<ServerDeps> = {}): ServerDeps {
       SENDER_EMAIL: 'priya@example.com',
       DAILY_SEND_LIMIT: 20,
       FOLLOW_UP_DELAY_DAYS: 7,
+      TRUST_WEIGHTS_PATH: TRUST_WEIGHTS_FIXTURE_PATH,
     } as Env,
     providers: {
       plan: unusedProvider('plan'),
@@ -463,5 +466,30 @@ describe('createServer', () => {
       expect(data.rows[0]).toMatchObject({ companyName: 'Acme Fintech', status: 'draft' });
       expect(data.capLimit).toBe(20);
     });
+  });
+
+  describe('/api/companies/:id/trust', () => {
+    it('is "unknown" before any check has ever run', async () => {
+      const deps = testDeps();
+      const { companyId } = seedRole(deps.db);
+      const baseUrl = await listen(deps);
+
+      const data = await fetch(`${baseUrl}/api/companies/${companyId}/trust`).then((r) => r.json());
+      expect(data.company).toMatchObject({ name: 'Acme Fintech' });
+      expect(data.trust.score).toBeNull();
+      expect(data.trust.breakdown).toEqual([]);
+    });
+
+    it('returns 404 for an unknown company', async () => {
+      const deps = testDeps();
+      const baseUrl = await listen(deps);
+      const response = await fetch(`${baseUrl}/api/companies/999/trust`);
+      expect(response.status).toBe(404);
+    });
+
+    // POST .../trust/check actually calls fetch() (website check, search
+    // API) with no fetchImpl override at the route level — exercising it
+    // here would be a real network call. That path is covered at the unit
+    // level instead, with an injected fetchImpl: tests/trust/company-trust.test.ts.
   });
 });

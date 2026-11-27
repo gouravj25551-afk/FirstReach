@@ -39,6 +39,8 @@ const envSchema = z.object({
 
   DB_PATH: z.string().min(1).default('./data/niche-outreach.sqlite'),
   PROFILE_PATH: z.string().min(1).default('./profile.md'),
+  // --- Trust scoring (Phase 4) ---
+  TRUST_WEIGHTS_PATH: z.string().min(1).default('./trust-weights.json'),
 
   GOOGLE_SEARCH_API_KEY: optionalString(),
   GOOGLE_SEARCH_ENGINE_ID: optionalString(),

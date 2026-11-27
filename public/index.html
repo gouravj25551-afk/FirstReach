@@ -57,6 +57,68 @@
       #error {
         color: #b00020;
       }
+      .trust-row td {
+        border-bottom: 1px solid #ddd;
+        padding: 0;
+      }
+      .company-card {
+        background: #fafafa;
+        border: 1px solid #ddd;
+        border-radius: 6px;
+        padding: 0.75rem 1rem;
+        margin: 0.5rem 0;
+        font-size: 0.9rem;
+      }
+      .company-card header {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        gap: 0.5rem;
+      }
+      .trust-score {
+        font-weight: 600;
+      }
+      .trust-score.unknown {
+        color: #666;
+        font-weight: normal;
+      }
+      .trust-breakdown {
+        list-style: none;
+        padding: 0;
+        margin: 0.5rem 0;
+      }
+      .trust-breakdown li {
+        padding: 0.2rem 0;
+        border-top: 1px solid #eee;
+      }
+      .signal-status {
+        display: inline-block;
+        font-size: 0.7rem;
+        padding: 0.05rem 0.4rem;
+        border-radius: 999px;
+        margin-right: 0.4rem;
+        text-transform: uppercase;
+      }
+      .signal-status-found {
+        background: #e6f7e6;
+        color: #1a5c1a;
+      }
+      .signal-status-not_found {
+        background: #fde8e8;
+        color: #7a1a1a;
+      }
+      .signal-status-unknown,
+      .signal-status-skipped_no_key,
+      .signal-status-manual_check {
+        background: #eee;
+        color: #555;
+      }
+      .company-card .actions {
+        margin-top: 0.5rem;
+        display: flex;
+        gap: 0.5rem;
+        flex-wrap: wrap;
+      }
     </style>
   </head>
   <body>
@@ -88,6 +150,7 @@
           <th>Apply</th>
           <th>Source</th>
           <th>Draft</th>
+          <th>Trust</th>
         </tr>
       </thead>
       <tbody></tbody>

@@ -72,6 +72,7 @@ function buildRow(role) {
   row.appendChild(linkCell(role.applyUrl, 'Apply'));
   row.appendChild(linkCell(role.sourceUrl, 'Source'));
   row.appendChild(draftCell(role));
+  row.appendChild(trustCell(role));
 
   return row;
 }
@@ -122,4 +123,152 @@ function linkCell(url, label) {
   link.rel = 'noopener noreferrer';
   cell.appendChild(link);
   return cell;
+}
+
+function trustCell(role) {
+  const cell = document.createElement('td');
+  const button = document.createElement('button');
+  button.textContent = 'Trust';
+  button.addEventListener('click', () => toggleTrustCard(button, role.companyId));
+  cell.appendChild(button);
+  return cell;
+}
+
+async function toggleTrustCard(button, companyId) {
+  const row = button.closest('tr');
+  const existing = row.nextElementSibling;
+  // This row's trust-card sibling (if any) is always for this same role's
+  // company — the button's companyId never changes between clicks on it.
+  if (existing && existing.classList.contains('trust-row')) {
+    existing.remove();
+    return;
+  }
+
+  const trustRow = document.createElement('tr');
+  trustRow.className = 'trust-row';
+  const cell = document.createElement('td');
+  cell.colSpan = 7;
+  cell.textContent = 'Loading…';
+  trustRow.appendChild(cell);
+  row.after(trustRow);
+
+  await loadTrustCard(cell, companyId);
+}
+
+async function loadTrustCard(cell, companyId) {
+  try {
+    const response = await fetch(`/api/companies/${companyId}/trust`);
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error ?? `Request failed (${response.status})`);
+    cell.replaceChildren(buildCompanyTrustCard(data, cell, companyId));
+  } catch (error) {
+    cell.textContent = `Could not load trust info: ${error.message}`;
+  }
+}
+
+/** The company card: never a bare number — always the breakdown alongside it. */
+function buildCompanyTrustCard(data, cell, companyId) {
+  const card = document.createElement('div');
+  card.className = 'company-card';
+
+  const header = document.createElement('header');
+  const name = document.createElement('strong');
+  name.textContent = data.company.name;
+  const score = document.createElement('span');
+  if (data.trust.score === null) {
+    score.className = 'trust-score unknown';
+    score.textContent = 'Trust: unknown';
+  } else {
+    score.className = 'trust-score';
+    score.textContent = `Trust: ${data.trust.score}/100`;
+  }
+  header.append(name, score);
+  card.appendChild(header);
+
+  if (data.trust.breakdown.length === 0) {
+    const note = document.createElement('p');
+    note.className = 'muted';
+    note.textContent = 'Not checked yet.';
+    card.appendChild(note);
+  } else {
+    card.appendChild(buildBreakdownList(data.trust.breakdown));
+  }
+
+  const actions = document.createElement('div');
+  actions.className = 'actions';
+
+  const checkBtn = document.createElement('button');
+  checkBtn.textContent =
+    data.trust.breakdown.length === 0 ? 'Check trust signals' : 'Re-check trust signals';
+  checkBtn.addEventListener('click', async () => {
+    checkBtn.disabled = true;
+    checkBtn.textContent = 'Checking…';
+    try {
+      const response = await fetch(`/api/companies/${companyId}/trust/check`, { method: 'POST' });
+      const refreshed = await response.json();
+      if (!response.ok) throw new Error(refreshed.error ?? `Request failed (${response.status})`);
+      cell.replaceChildren(buildCompanyTrustCard(refreshed, cell, companyId));
+    } catch (error) {
+      checkBtn.disabled = false;
+      checkBtn.textContent = 'Check trust signals';
+      const errNote = document.createElement('div');
+      errNote.className = 'error';
+      errNote.textContent = error.message;
+      card.appendChild(errNote);
+    }
+  });
+  actions.appendChild(checkBtn);
+
+  // Manual-check links: for whatever the tool genuinely couldn't confirm
+  // itself, the user can still open the real page and judge it directly.
+  for (const item of data.trust.breakdown) {
+    if (item.sourceUrl && (item.status === 'manual_check' || item.status === 'found')) {
+      actions.appendChild(manualCheckLink(item));
+    }
+  }
+
+  card.appendChild(actions);
+  return card;
+}
+
+function buildBreakdownList(breakdown) {
+  const list = document.createElement('ul');
+  list.className = 'trust-breakdown';
+  for (const item of breakdown) {
+    const li = document.createElement('li');
+    const badge = document.createElement('span');
+    badge.className = `signal-status signal-status-${item.status}`;
+    badge.textContent = item.status.replace(/_/g, ' ');
+    li.append(badge, document.createTextNode(`${signalLabel(item.signalType)}: ${item.detail} `));
+    if (item.sourceUrl) {
+      const link = document.createElement('a');
+      link.href = item.sourceUrl;
+      link.textContent = 'source';
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      li.appendChild(link);
+    }
+    list.appendChild(li);
+  }
+  return list;
+}
+
+function manualCheckLink(item) {
+  const link = document.createElement('a');
+  link.href = item.sourceUrl;
+  link.textContent = `Open ${signalLabel(item.signalType)}`;
+  link.target = '_blank';
+  link.rel = 'noopener noreferrer';
+  return link;
+}
+
+function signalLabel(signalType) {
+  return (
+    {
+      website_https: 'Website',
+      dpiit: 'DPIIT',
+      funding: 'Funding',
+      yc_presence: 'YC directory',
+    }[signalType] ?? signalType
+  );
 }

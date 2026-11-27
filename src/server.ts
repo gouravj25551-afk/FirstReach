@@ -2,7 +2,7 @@ import express, { type Express, type Response } from 'express';
 import { z } from 'zod';
 import type { Env } from './config/env.js';
 import type { Providers } from './ai/provider-factory.js';
-import { getStoredRole, type Db } from './pipeline/store.js';
+import { getCompany, getStoredRole, type Db } from './pipeline/store.js';
 import { runPipeline, type RunResult } from './pipeline/run.js';
 import { draft, DraftValidationError } from './pipeline/draft.js';
 import { loadProfile } from './pipeline/profile.js';
@@ -27,6 +27,8 @@ import { buildTrackerData } from './pipeline/tracker.js';
 import { createSendProvider } from './send/provider-factory.js';
 import { checkGmailReplies, checkSmtpRepliesStub } from './send/reply-detection.js';
 import { buildSendPreview, sendApprovedDrafts } from './send/send-service.js';
+import { getCompanyTrust, refreshCompanyTrust } from './trust/company-trust.js';
+import { loadWeights } from './trust/score.js';
 
 function logStageUsage(label: string, stage: string, usage: CompletionUsage): void {
   const cost = usage.costUsd === null ? 'unknown' : `$${usage.costUsd.toFixed(4)}`;
@@ -61,6 +63,7 @@ const EditDraftRequestSchema = z.object({
 });
 
 const DraftIdParamSchema = z.coerce.number().int().positive();
+const CompanyIdParamSchema = z.coerce.number().int().positive();
 
 const SetRecipientRequestSchema = z.object({
   recipientEmail: z.string().trim().min(1),
@@ -387,6 +390,51 @@ export function createServer(deps: ServerDeps): Express {
 
   app.get('/api/tracker', (_req, res) => {
     res.json(buildTrackerData(deps.db, deps.env));
+  });
+
+  // Reads whatever signals are already stored — no network calls, safe on
+  // every page load. "unknown" (null score) is returned as-is, never a bare
+  // number with nothing behind it.
+  app.get('/api/companies/:id/trust', async (req, res) => {
+    const id = CompanyIdParamSchema.safeParse(req.params.id);
+    if (!id.success) {
+      res.status(400).json({ error: 'Invalid company id' });
+      return;
+    }
+    const company = getCompany(deps.db, id.data);
+    if (!company) {
+      res.status(404).json({ error: `No company with id ${id.data}` });
+      return;
+    }
+    try {
+      const weights = await loadWeights(deps.env.TRUST_WEIGHTS_PATH);
+      const trust = getCompanyTrust(deps.db, id.data, weights);
+      res.json({ company, trust });
+    } catch (error) {
+      res.status(500).json({ error: (error as Error).message });
+    }
+  });
+
+  // Actually runs the checks (a website fetch, a search API call) — only
+  // ever triggered by this explicit request, never automatically.
+  app.post('/api/companies/:id/trust/check', async (req, res) => {
+    const id = CompanyIdParamSchema.safeParse(req.params.id);
+    if (!id.success) {
+      res.status(400).json({ error: 'Invalid company id' });
+      return;
+    }
+    const company = getCompany(deps.db, id.data);
+    if (!company) {
+      res.status(404).json({ error: `No company with id ${id.data}` });
+      return;
+    }
+    try {
+      const weights = await loadWeights(deps.env.TRUST_WEIGHTS_PATH);
+      const trust = await refreshCompanyTrust(deps.db, deps.env, company, weights);
+      res.json({ company: getCompany(deps.db, id.data), trust });
+    } catch (error) {
+      res.status(500).json({ error: (error as Error).message });
+    }
   });
 
   return app;
