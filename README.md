@@ -326,7 +326,24 @@ placeholders. All interactive elements get a visible focus ring
 
 ### Screenshots
 
-<!-- Replaced with real screenshots after a UI pass; see public/ui.css and the page HTML for the current look. -->
+Search, with a company's trust breakdown expanded:
+
+| Light                                                          | Dark                                                         |
+| -------------------------------------------------------------- | ------------------------------------------------------------ |
+| ![Search page, light theme](docs/screenshots/search-light.png) | ![Search page, dark theme](docs/screenshots/search-dark.png) |
+
+Approval queue — the two-column layout (draft on the left, source/role
+details on the right) stacks to one column under 760px:
+
+![Approval queue](docs/screenshots/approvals-light.png)
+
+Tracker, with sortable columns and today's send count at the top:
+
+![Tracker](docs/screenshots/tracker-light.png)
+
+Phone width (390px):
+
+<img src="docs/screenshots/search-phone.png" alt="Search page at phone width" width="360" />
 
 ## Development
 

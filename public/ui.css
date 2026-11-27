@@ -388,6 +388,13 @@ input::placeholder,
 textarea::placeholder {
   color: var(--color-text-muted);
 }
+input:disabled,
+select:disabled,
+textarea:disabled {
+  background: var(--color-bg-muted);
+  color: var(--color-text-muted);
+  cursor: not-allowed;
+}
 textarea {
   min-height: 7rem;
   resize: vertical;
@@ -557,6 +564,11 @@ th {
   padding: var(--space-3) var(--space-4);
   margin: var(--space-3) 0;
   font-size: var(--text-sm);
+}
+/* .error-panel's own `display: flex` otherwise beats the `hidden`
+   attribute's UA-stylesheet `display: none` at equal specificity. */
+.error-panel[hidden] {
+  display: none;
 }
 .error-panel .error-hint {
   display: block;
