@@ -16,6 +16,7 @@ import {
   DraftNotFoundError,
   editDraftContent,
   getDraft,
+  getDraftByRoleId,
   InvalidRecipientError,
   listDrafts,
   markReplied,
@@ -178,6 +179,16 @@ export function createServer(deps: ServerDeps): Express {
     const role = getStoredRole(deps.db, parsedRequest.data.roleId);
     if (!role) {
       res.status(404).json({ error: `No role with id ${parsedRequest.data.roleId}` });
+      return;
+    }
+
+    // Idempotent: re-requesting a draft for a role that already has one
+    // returns it as-is rather than spending another AI call to create a
+    // duplicate. Regenerate (a separate, explicit action) is still how you
+    // get fresh content for the same role.
+    const existing = getDraftByRoleId(deps.db, role.id);
+    if (existing) {
+      res.json(existing);
       return;
     }
 

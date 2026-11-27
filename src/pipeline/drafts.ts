@@ -123,6 +123,23 @@ export function getDraft(db: Db, id: number): StoredDraft | undefined {
   return row ? rowToStoredDraft(row) : undefined;
 }
 
+/**
+ * The original (non-follow-up) draft for a role, if one already exists.
+ * Used to make "create a draft for this role" idempotent: re-clicking
+ * Draft on the same role returns the existing draft instead of creating a
+ * second one. Follow-ups deliberately reuse the same roleId as the
+ * original they're following up on, so they're excluded here — this is
+ * only about the first draft for a role, not every draft that touches it.
+ */
+export function getDraftByRoleId(db: Db, roleId: number): StoredDraft | undefined {
+  const row = db
+    .prepare(
+      `${SELECT_JOINED} WHERE d.role_id = ? AND d.follow_up_of IS NULL ORDER BY d.id ASC LIMIT 1`,
+    )
+    .get(roleId) as DraftRow | undefined;
+  return row ? rowToStoredDraft(row) : undefined;
+}
+
 function requireStatus(draft: StoredDraft, allowed: DraftStatus[], action: string): void {
   if (!allowed.includes(draft.status)) {
     throw new StatusTransitionError(

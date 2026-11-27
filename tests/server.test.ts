@@ -206,6 +206,45 @@ describe('createServer', () => {
       expect(body.sourceUrl).toBe('https://acme-fintech.example.com/careers');
     });
 
+    it('is idempotent: re-POSTing for the same role returns the existing draft, no second AI call', async () => {
+      const deps = testDeps();
+      const { roleId } = seedRole(deps.db);
+      let callCount = 0;
+      deps.providers.draft = {
+        name: 'counting-stub',
+        complete: async (request) => {
+          callCount += 1;
+          return {
+            data: request.schema.parse({ subject: 'Subject', body: VALID_BODY }),
+            usage: { inputTokens: 1, outputTokens: 1, costUsd: 0 },
+          };
+        },
+      };
+      const baseUrl = await listen(deps);
+
+      const first = await fetch(`${baseUrl}/api/drafts`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ roleId }),
+      });
+      const firstBody = await first.json();
+
+      const second = await fetch(`${baseUrl}/api/drafts`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ roleId }),
+      });
+      const secondBody = await second.json();
+
+      expect(first.status).toBe(201);
+      expect(second.status).toBe(200);
+      expect(secondBody.id).toBe(firstBody.id);
+      expect(callCount).toBe(1);
+
+      const listResponse = await fetch(`${baseUrl}/api/drafts`);
+      expect(await listResponse.json()).toHaveLength(1);
+    });
+
     it('returns 404 for an unknown roleId', async () => {
       const deps = testDeps();
       const baseUrl = await listen(deps);

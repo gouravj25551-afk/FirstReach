@@ -7,6 +7,7 @@ import {
   editDraftContent,
   findFollowUpCandidates,
   getDraft,
+  getDraftByRoleId,
   hasFollowUpForCompany,
   InvalidRecipientError,
   listDrafts,
@@ -83,6 +84,27 @@ describe('drafts store', () => {
   it('throws DraftNotFoundError for a missing id', () => {
     setupDbWithOneRole();
     expect(() => approveDraft(db, 999)).toThrow(DraftNotFoundError);
+  });
+
+  describe('getDraftByRoleId', () => {
+    it('returns undefined when the role has no draft yet', () => {
+      setupDbWithOneRole();
+      expect(getDraftByRoleId(db, roleId)).toBeUndefined();
+    });
+
+    it('returns the original draft for a role', () => {
+      setupDbWithOneRole();
+      const created = createDraft(db, draftInput());
+      expect(getDraftByRoleId(db, roleId)?.id).toBe(created.id);
+    });
+
+    it('excludes a follow-up draft — only the original counts', () => {
+      setupDbWithOneRole();
+      const original = createDraft(db, draftInput());
+      createDraft(db, { ...draftInput({ subject: 'Follow-up' }), followUpOf: original.id });
+
+      expect(getDraftByRoleId(db, roleId)?.id).toBe(original.id);
+    });
   });
 
   describe('status transitions', () => {
