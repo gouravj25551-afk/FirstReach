@@ -196,11 +196,17 @@ export async function checkFunding(
 }
 
 /**
- * Looks up the company in the local yc_companies table, populated by a
- * future YC directory adapter (deferred this phase — YC's directory is a
- * client-rendered app with no static HTML to scrape; see README). An empty
- * table means "never checked", which is unknown, not "not found" — missing
- * data is not evidence against a company.
+ * Looks up the company in the local yc_companies table. There is still no
+ * live YC directory adapter (YC's own directory is a client-rendered app
+ * with no static HTML to scrape — see README); instead this table is
+ * populated by the user's own YC seed list (`npm run load-yc-seed`, Phase
+ * 6) — a list of companies *they* already know are YC-backed, not a
+ * complete directory. That changes what "not in the table" can mean: an
+ * empty table is "never loaded" (unknown). A non-empty table that simply
+ * doesn't contain this domain is still unknown, not "not found" — a
+ * user-maintained seed list is inherently partial, so its absence is not
+ * evidence the company isn't YC-backed, only that this particular list
+ * doesn't happen to include it.
  */
 export function checkYcPresence(db: Db, domain: string): SignalResult {
   const { n } = db.prepare(`SELECT COUNT(*) as n FROM yc_companies`).get() as { n: number };
@@ -208,7 +214,7 @@ export function checkYcPresence(db: Db, domain: string): SignalResult {
     return {
       signalType: 'yc_presence',
       status: 'unknown',
-      detail: 'YC directory has not been checked (no adapter configured yet).',
+      detail: 'No YC seed list loaded yet — see yc-seed.example.csv and `npm run load-yc-seed`.',
       sourceUrl: null,
     };
   }
@@ -220,13 +226,15 @@ export function checkYcPresence(db: Db, domain: string): SignalResult {
     ? {
         signalType: 'yc_presence',
         status: 'found',
-        detail: 'Found in the YC directory.',
+        detail: 'Found in your YC seed list.',
         sourceUrl: match.source_url,
       }
     : {
         signalType: 'yc_presence',
-        status: 'not_found',
-        detail: 'Not found in the YC directory.',
+        status: 'unknown',
+        detail:
+          "Not in your YC seed list — but that list is necessarily incomplete, so this isn't " +
+          'evidence the company is not YC-backed.',
         sourceUrl: null,
       };
 }

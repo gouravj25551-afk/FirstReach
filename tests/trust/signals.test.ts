@@ -178,7 +178,7 @@ describe('checkYcPresence', () => {
     expect(result.status).toBe('unknown');
   });
 
-  it('is "not_found" when the directory has entries but none match', () => {
+  it('is still "unknown" (never "not_found") when the seed list has entries but none match — the list is inherently partial', () => {
     db = openDb(':memory:');
     db.prepare(
       `INSERT INTO yc_companies (name, domain, source_url, fetched_at) VALUES (?, ?, ?, ?)`,
@@ -190,7 +190,7 @@ describe('checkYcPresence', () => {
     );
 
     const result = checkYcPresence(db, 'acme-fintech.example.com');
-    expect(result.status).toBe('not_found');
+    expect(result.status).toBe('unknown');
   });
 
   it('is "found" with the YC page URL when the domain matches', () => {
