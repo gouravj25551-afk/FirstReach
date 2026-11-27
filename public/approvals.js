@@ -2,11 +2,47 @@ import { statusBadge } from './ui-utils.js';
 import { showToast } from './toast.js';
 
 const container = document.getElementById('drafts');
+let hasLoadedOnce = false;
 
 async function loadDrafts() {
-  const response = await fetch('/api/drafts');
-  const drafts = await response.json();
-  render(drafts);
+  if (!hasLoadedOnce) {
+    showLoadingSkeleton();
+  }
+  try {
+    const response = await fetch('/api/drafts');
+    const drafts = await response.json();
+    if (!response.ok) {
+      throw new Error(drafts.error ?? `Request failed (${response.status})`);
+    }
+    hasLoadedOnce = true;
+    render(drafts);
+  } catch (error) {
+    hasLoadedOnce = true;
+    renderLoadError(error.message);
+    showToast(error.message, 'error');
+  }
+}
+
+function showLoadingSkeleton() {
+  container.replaceChildren();
+  const skeleton = document.createElement('div');
+  skeleton.className = 'loading-skeleton';
+  for (let i = 0; i < 2; i += 1) {
+    const bar = document.createElement('div');
+    bar.className = 'skeleton';
+    bar.style.height = '6rem';
+    skeleton.appendChild(bar);
+  }
+  container.appendChild(skeleton);
+}
+
+function renderLoadError(message) {
+  container.replaceChildren();
+  const panel = document.createElement('div');
+  panel.className = 'error-panel';
+  panel.setAttribute('role', 'alert');
+  panel.textContent = `Could not load drafts: ${message}`;
+  container.appendChild(panel);
 }
 
 function render(drafts) {

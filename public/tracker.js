@@ -7,18 +7,61 @@ const table = rowsEl.closest('table');
 
 let allRows = [];
 let sortState = { key: null, direction: 'asc' };
+let hasLoadedOnce = false;
 
 async function load() {
-  const data = await fetch('/api/tracker').then((r) => r.json());
-  capEl.replaceChildren();
-  const capBadge = document.createElement('span');
-  capBadge.className =
-    data.capUsedToday >= data.capLimit ? 'badge badge-warning' : 'badge badge-info';
-  capBadge.textContent = `${data.capUsedToday}/${data.capLimit} sent today`;
-  capEl.appendChild(capBadge);
+  if (!hasLoadedOnce) {
+    showLoadingSkeleton();
+  }
+  try {
+    const response = await fetch('/api/tracker');
+    const data = await response.json();
+    if (!response.ok) {
+      throw new Error(data.error ?? `Request failed (${response.status})`);
+    }
+    hasLoadedOnce = true;
 
-  allRows = data.rows;
-  renderRows();
+    capEl.replaceChildren();
+    const capBadge = document.createElement('span');
+    capBadge.className =
+      data.capUsedToday >= data.capLimit ? 'badge badge-warning' : 'badge badge-info';
+    capBadge.textContent = `${data.capUsedToday}/${data.capLimit} sent today`;
+    capEl.appendChild(capBadge);
+
+    allRows = data.rows;
+    renderRows();
+  } catch (error) {
+    hasLoadedOnce = true;
+    renderLoadError(error.message);
+    showToast(error.message, 'error');
+  }
+}
+
+function showLoadingSkeleton() {
+  rowsEl.replaceChildren();
+  const row = document.createElement('tr');
+  const cell = document.createElement('td');
+  cell.colSpan = 8;
+  const bar = document.createElement('div');
+  bar.className = 'skeleton';
+  bar.style.height = '1.25rem';
+  cell.appendChild(bar);
+  row.appendChild(cell);
+  rowsEl.appendChild(row);
+}
+
+function renderLoadError(message) {
+  rowsEl.replaceChildren();
+  const row = document.createElement('tr');
+  const cell = document.createElement('td');
+  cell.colSpan = 8;
+  const panel = document.createElement('div');
+  panel.className = 'error-panel';
+  panel.setAttribute('role', 'alert');
+  panel.textContent = `Could not load the tracker: ${message}`;
+  cell.appendChild(panel);
+  row.appendChild(cell);
+  rowsEl.appendChild(row);
 }
 
 function renderRows() {
