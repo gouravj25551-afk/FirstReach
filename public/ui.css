@@ -480,6 +480,10 @@ th {
   max-width: min(22rem, calc(100vw - 2rem));
 }
 .toast {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-2);
   border-radius: var(--radius-md);
   padding: var(--space-3) var(--space-4);
   box-shadow: var(--shadow-md);
@@ -497,6 +501,18 @@ th {
   border-color: var(--color-danger-badge-text);
   background: var(--color-danger-bg);
   color: var(--color-danger-badge-text);
+}
+.toast-dismiss {
+  background: transparent;
+  border: none;
+  padding: 0 0 0 var(--space-2);
+  font-size: var(--text-base);
+  line-height: 1;
+  color: inherit;
+  cursor: pointer;
+}
+.toast-dismiss:hover {
+  opacity: 0.7;
 }
 
 /* --- Skeletons (loading placeholders — reserve the real size to avoid

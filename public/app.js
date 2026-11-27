@@ -4,6 +4,7 @@ import {
   signalStatusBadge,
   trustScoreBadge,
 } from './ui-utils.js';
+import { showToast } from './toast.js';
 
 const form = document.getElementById('search-form');
 const submitBtn = form.querySelector('button[type="submit"]');
@@ -139,10 +140,12 @@ function draftCell(role) {
       link.textContent = 'review in approval queue';
       link.style.marginLeft = '0.5rem';
       cell.appendChild(link);
+      showToast('Draft created.', 'success');
     } catch (error) {
       button.disabled = false;
       button.textContent = 'Draft';
       showError(errorEl, error.message);
+      showToast(error.message, 'error');
     }
   });
   cell.appendChild(button);
@@ -260,9 +263,11 @@ function buildCompanyTrustCard(data, cell, role) {
       const refreshed = await response.json();
       if (!response.ok) throw new Error(refreshed.error ?? `Request failed (${response.status})`);
       cell.replaceChildren(buildCompanyTrustCard(refreshed, cell, role));
+      showToast('Trust signals updated.', 'success');
     } catch (error) {
       checkBtn.disabled = false;
       checkBtn.textContent = 'Check trust signals';
+      showToast(error.message, 'error');
       const errNote = document.createElement('div');
       errNote.className = 'error';
       errNote.textContent = error.message;

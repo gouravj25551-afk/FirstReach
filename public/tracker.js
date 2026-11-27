@@ -1,4 +1,5 @@
 import { sortRows, statusBadge } from './ui-utils.js';
+import { showToast } from './toast.js';
 
 const rowsEl = document.getElementById('rows');
 const capEl = document.getElementById('cap');
@@ -102,8 +103,17 @@ function buildRow(row) {
     const markRepliedBtn = document.createElement('button');
     markRepliedBtn.textContent = 'Mark replied';
     markRepliedBtn.addEventListener('click', async () => {
-      await fetch(`/api/drafts/${row.draftId}/mark-replied`, { method: 'POST' });
-      await load();
+      try {
+        const response = await fetch(`/api/drafts/${row.draftId}/mark-replied`, {
+          method: 'POST',
+        });
+        const body = await response.json();
+        if (!response.ok) throw new Error(body.error ?? `Request failed (${response.status})`);
+        showToast('Marked as replied.', 'success');
+        await load();
+      } catch (error) {
+        showToast(error.message, 'error');
+      }
     });
     actionsCell.appendChild(markRepliedBtn);
   }
@@ -113,12 +123,19 @@ function buildRow(row) {
     optOutBtn.textContent = 'Mark opted out';
     optOutBtn.style.marginLeft = '0.3rem';
     optOutBtn.addEventListener('click', async () => {
-      await fetch('/api/opt-outs', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ email: row.recipientEmail, reason: 'manual (tracker)' }),
-      });
-      await load();
+      try {
+        const response = await fetch('/api/opt-outs', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ email: row.recipientEmail, reason: 'manual (tracker)' }),
+        });
+        const body = await response.json();
+        if (!response.ok) throw new Error(body.error ?? `Request failed (${response.status})`);
+        showToast('Marked as opted out.', 'success');
+        await load();
+      } catch (error) {
+        showToast(error.message, 'error');
+      }
     });
     actionsCell.appendChild(optOutBtn);
   }

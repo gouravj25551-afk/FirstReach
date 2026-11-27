@@ -1,4 +1,5 @@
 import { statusBadge } from './ui-utils.js';
+import { showToast } from './toast.js';
 
 const container = document.getElementById('drafts');
 
@@ -73,10 +74,12 @@ function buildCard(draftItem) {
   left.append(labelFor(bodyTextarea.id, 'Body'), bodyTextarea);
 
   const saveBtn = actionButton('Save edit', editable, async () => {
-    await callApi(`/api/drafts/${draftItem.id}`, 'PATCH', {
-      subject: subjectInput.value,
-      body: bodyTextarea.value,
-    });
+    await callApi(
+      `/api/drafts/${draftItem.id}`,
+      'PATCH',
+      { subject: subjectInput.value, body: bodyTextarea.value },
+      'Draft saved.',
+    );
   });
   left.appendChild(saveBtn);
 
@@ -105,15 +108,23 @@ function buildCard(draftItem) {
   const recipientActions = document.createElement('div');
   recipientActions.className = 'actions';
   const saveRecipientBtn = actionButton('Save recipient', recipientEditable, async () => {
-    await callApi(`/api/drafts/${draftItem.id}/recipient`, 'PATCH', {
-      recipientEmail: recipientInput.value,
-    });
+    await callApi(
+      `/api/drafts/${draftItem.id}/recipient`,
+      'PATCH',
+      { recipientEmail: recipientInput.value },
+      'Recipient saved.',
+    );
   });
   const optOutBtn = actionButton(
     'Mark recipient opted out',
     Boolean(draftItem.recipientEmail),
     async () => {
-      await callApi('/api/opt-outs', 'POST', { email: draftItem.recipientEmail, reason: 'manual' });
+      await callApi(
+        '/api/opt-outs',
+        'POST',
+        { email: draftItem.recipientEmail, reason: 'manual' },
+        'Recipient marked as opted out.',
+      );
     },
   );
   optOutBtn.classList.add('btn-danger');
@@ -135,18 +146,23 @@ function buildCard(draftItem) {
   actions.className = 'actions status-actions';
 
   const approveBtn = actionButton('Approve', editable, async () => {
-    await callApi(`/api/drafts/${draftItem.id}/approve`, 'POST');
+    await callApi(`/api/drafts/${draftItem.id}/approve`, 'POST', undefined, 'Draft approved.');
   });
   approveBtn.classList.add('btn-primary');
 
   const rejectBtn = actionButton('Reject', editable, async () => {
-    await callApi(`/api/drafts/${draftItem.id}/reject`, 'POST');
+    await callApi(`/api/drafts/${draftItem.id}/reject`, 'POST', undefined, 'Draft rejected.');
   });
   rejectBtn.classList.add('btn-danger');
 
   const canRegenerate = draftItem.status === 'draft' || draftItem.status === 'rejected';
   const regenerateBtn = actionButton('Regenerate', canRegenerate, async () => {
-    await callApi(`/api/drafts/${draftItem.id}/regenerate`, 'POST');
+    await callApi(
+      `/api/drafts/${draftItem.id}/regenerate`,
+      'POST',
+      undefined,
+      'Draft regenerated — review it again before approving.',
+    );
   });
   regenerateBtn.classList.add('btn-ghost');
 
@@ -154,7 +170,7 @@ function buildCard(draftItem) {
   card.appendChild(actions);
   card.appendChild(errorEl);
 
-  async function callApi(url, method, body) {
+  async function callApi(url, method, body, successMessage) {
     errorEl.textContent = '';
     try {
       const response = await fetch(url, {
@@ -164,9 +180,11 @@ function buildCard(draftItem) {
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error ?? `Request failed (${response.status})`);
+      if (successMessage) showToast(successMessage, 'success');
       await loadDrafts();
     } catch (error) {
       errorEl.textContent = error.message;
+      showToast(error.message, 'error');
     }
   }
 
@@ -226,10 +244,18 @@ previewBtn.addEventListener('click', async () => {
   }
 
   if (readyItems.length > 0) {
+    const sendCount = Math.min(readyItems.length, preview.capRemainingToday);
     const confirmBtn = document.createElement('button');
-    confirmBtn.textContent = `Confirm & send ${Math.min(readyItems.length, preview.capRemainingToday)} email(s)`;
+    confirmBtn.className = 'btn-primary';
+    confirmBtn.textContent = `Confirm & send ${sendCount} email(s)`;
     confirmBtn.disabled = preview.capRemainingToday === 0;
     confirmBtn.addEventListener('click', async () => {
+      // This sends real email to real people and cannot be undone — the
+      // preview above already showed exactly what will go out, so this is
+      // the one deliberate "are you sure" gate before it does.
+      const confirmed = window.confirm(`Send ${sendCount} email(s) now? This cannot be undone.`);
+      if (!confirmed) return;
+
       confirmBtn.disabled = true;
       confirmBtn.textContent = 'Sending… this can take a while (30-60s between each email)';
       const draftIds = readyItems.slice(0, preview.capRemainingToday).map((item) => item.draftId);
@@ -242,9 +268,20 @@ previewBtn.addEventListener('click', async () => {
         const body = await response.json();
         if (!response.ok) throw new Error(body.error ?? `Request failed (${response.status})`);
         renderSendResults(body.results);
+        const failedCount = body.results.filter((r) => !r.ok).length;
+        const sentCount = body.results.length - failedCount;
+        if (failedCount === 0) {
+          showToast(`Sent ${sentCount} email(s).`, 'success');
+        } else {
+          showToast(`Sent ${sentCount}, ${failedCount} failed — see details below.`, 'error');
+        }
         await loadDrafts();
       } catch (error) {
         resultsEl.appendChild(note(error.message, true));
+        showToast(error.message, 'error');
+      } finally {
+        confirmBtn.disabled = preview.capRemainingToday === 0;
+        confirmBtn.textContent = `Confirm & send ${sendCount} email(s)`;
       }
     });
     previewListEl.appendChild(confirmBtn);
