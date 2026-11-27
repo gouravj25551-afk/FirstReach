@@ -62,11 +62,48 @@
         background: var(--color-bg-muted);
         margin-left: var(--space-2);
       }
-      #error {
-        color: var(--color-danger);
+      .error-panel {
+        display: flex;
+        gap: var(--space-2);
+        align-items: flex-start;
+        background: var(--color-danger-bg);
+        color: var(--color-danger-badge-text);
+        border: 1px solid var(--color-danger);
+        border-radius: var(--radius-md);
+        padding: var(--space-3) var(--space-4);
+        margin: var(--space-3) 0;
+        font-size: var(--text-sm);
+      }
+      .error-panel .error-hint {
+        display: block;
+        margin-top: var(--space-1);
+        font-weight: 600;
+      }
+      .empty-state {
+        border: 1px dashed var(--color-border-strong);
+        border-radius: var(--radius-md);
+        padding: var(--space-4);
+        margin: var(--space-3) 0;
+        color: var(--color-text-muted);
+        font-size: var(--text-sm);
+      }
+      .loading-skeleton {
+        margin: var(--space-3) 0;
+      }
+      .loading-skeleton .skeleton {
+        height: 1rem;
+        margin-bottom: var(--space-2);
+      }
+      .loading-skeleton .skeleton:nth-child(2) {
+        width: 70%;
       }
       .filters {
         margin-top: var(--space-5);
+      }
+      .filters summary {
+        cursor: pointer;
+        font-weight: 600;
+        padding: var(--space-2) 0;
       }
       #filter-form {
         display: flex;
@@ -117,7 +154,12 @@
       </form>
 
       <div id="status" role="status" aria-live="polite"></div>
-      <div id="error" role="alert"></div>
+      <div id="loading-skeleton" class="loading-skeleton" hidden>
+        <div class="skeleton">Loading</div>
+        <div class="skeleton">Loading</div>
+      </div>
+      <div id="error" role="alert" hidden></div>
+      <div id="empty-state" class="empty-state" hidden></div>
       <table id="results" hidden>
         <thead>
           <tr>
@@ -135,8 +177,8 @@
 
       <hr />
 
-      <section class="filters">
-        <h2>Browse stored companies &amp; filters</h2>
+      <details class="filters">
+        <summary>Browse stored companies &amp; filters</summary>
         <p class="muted">
           Everything ever stored across all runs, filtered in SQL — not a view of just the search
           above.
@@ -182,7 +224,8 @@
           <button type="submit">Apply filters</button>
         </form>
 
-        <div id="filter-error" class="error" role="alert"></div>
+        <div id="filter-error" class="error-panel" role="alert" hidden></div>
+        <div id="filtered-empty" class="empty-state" hidden></div>
         <div class="table-wrap">
           <table id="filtered-results">
             <thead>
@@ -199,9 +242,9 @@
             <tbody></tbody>
           </table>
         </div>
-      </section>
+      </details>
     </main>
 
-    <script src="/app.js"></script>
+    <script type="module" src="/app.js"></script>
   </body>
 </html>

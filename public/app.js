@@ -1,16 +1,25 @@
+import { describeRunError, emptyStateMessage } from './ui-utils.js';
+
 const form = document.getElementById('search-form');
+const submitBtn = form.querySelector('button[type="submit"]');
 const statusEl = document.getElementById('status');
 const errorEl = document.getElementById('error');
+const emptyStateEl = document.getElementById('empty-state');
+const loadingEl = document.getElementById('loading-skeleton');
 const table = document.getElementById('results');
 const tbody = table.querySelector('tbody');
 
 form.addEventListener('submit', async (event) => {
   event.preventDefault();
-  errorEl.textContent = '';
+  clearError(errorEl);
+  emptyStateEl.hidden = true;
   statusEl.textContent =
-    'Running the pipeline — this can take a while, especially with the claude-code provider...';
+    'Searching — this can take a while, especially with the claude-code provider…';
   table.hidden = true;
   tbody.replaceChildren();
+  loadingEl.hidden = false;
+  submitBtn.disabled = true;
+  submitBtn.textContent = 'Searching…';
 
   const niche = document.getElementById('niche').value.trim();
   const location = document.getElementById('location').value.trim();
@@ -29,21 +38,27 @@ form.addEventListener('submit', async (event) => {
 
     renderResults(body);
   } catch (error) {
-    errorEl.textContent = error.message;
-    statusEl.textContent = '';
+    showError(errorEl, error.message);
+  } finally {
+    loadingEl.hidden = true;
+    submitBtn.disabled = false;
+    submitBtn.textContent = 'Search';
   }
 });
 
 function renderResults(result) {
   const roleCount = result.roles.length;
   statusEl.textContent =
-    `Found ${roleCount} role${roleCount === 1 ? '' : 's'} ` +
-    `(${result.droppedRoleCount} dropped for missing/invalid data, ` +
-    `${result.skippedPages.length} pages skipped). ` +
+    `Found ${roleCount} role${roleCount === 1 ? '' : 's'}. ` +
     `Queries used: ${result.queries.join(', ')}.`;
 
   if (roleCount === 0) {
     table.hidden = true;
+    emptyStateEl.hidden = false;
+    emptyStateEl.textContent = emptyStateMessage('noSearchResults', {
+      skippedCount: result.skippedPages.length,
+      droppedCount: result.droppedRoleCount,
+    });
     return;
   }
 
@@ -51,6 +66,27 @@ function renderResults(result) {
     tbody.appendChild(buildRow(role));
   }
   table.hidden = false;
+}
+
+function showError(el, message) {
+  const described = describeRunError(message);
+  el.replaceChildren();
+  el.hidden = false;
+  el.className = 'error-panel';
+  const text = document.createElement('span');
+  text.textContent = described.message;
+  el.appendChild(text);
+  if (described.hint) {
+    const hint = document.createElement('span');
+    hint.className = 'error-hint';
+    hint.textContent = described.hint;
+    el.appendChild(hint);
+  }
+}
+
+function clearError(el) {
+  el.hidden = true;
+  el.replaceChildren();
 }
 
 function buildRow(role) {
@@ -101,7 +137,7 @@ function draftCell(role) {
     } catch (error) {
       button.disabled = false;
       button.textContent = 'Draft';
-      errorEl.textContent = error.message;
+      showError(errorEl, error.message);
     }
   });
   cell.appendChild(button);
@@ -288,7 +324,9 @@ function signalLabel(signalType) {
 // SQL via GET /api/roles, not fetched-then-filtered here. ---
 
 const filterForm = document.getElementById('filter-form');
+const filterSubmitBtn = filterForm.querySelector('button[type="submit"]');
 const filterErrorEl = document.getElementById('filter-error');
+const filteredEmptyEl = document.getElementById('filtered-empty');
 const filteredTable = document.getElementById('filtered-results');
 const filteredTbody = filteredTable.querySelector('tbody');
 
@@ -298,7 +336,11 @@ filterForm.addEventListener('submit', (event) => {
 });
 
 async function loadFilteredRoles() {
-  filterErrorEl.textContent = '';
+  clearError(filterErrorEl);
+  filteredEmptyEl.hidden = true;
+  filterSubmitBtn.disabled = true;
+  filterSubmitBtn.textContent = 'Loading…';
+
   const params = new URLSearchParams();
   const hiringStatus = document.getElementById('filter-hiringStatus').value;
   const source = document.getElementById('filter-source').value;
@@ -319,11 +361,19 @@ async function loadFilteredRoles() {
     const roles = await response.json();
     if (!response.ok) throw new Error(roles.error ?? `Request failed (${response.status})`);
     filteredTbody.replaceChildren();
-    for (const role of roles) {
-      filteredTbody.appendChild(buildFilteredRow(role));
+    if (roles.length === 0) {
+      filteredEmptyEl.hidden = false;
+      filteredEmptyEl.textContent = emptyStateMessage('noFilteredResults');
+    } else {
+      for (const role of roles) {
+        filteredTbody.appendChild(buildFilteredRow(role));
+      }
     }
   } catch (error) {
-    filterErrorEl.textContent = error.message;
+    showError(filterErrorEl, error.message);
+  } finally {
+    filterSubmitBtn.disabled = false;
+    filterSubmitBtn.textContent = 'Apply filters';
   }
 }
 
