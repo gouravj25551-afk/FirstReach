@@ -7,42 +7,24 @@
     <link rel="stylesheet" href="/ui.css" />
     <script src="/theme.js"></script>
     <style>
-      .status {
-        display: inline-block;
-        font-size: var(--text-xs);
-        padding: 0.15rem 0.5rem;
-        border-radius: var(--radius-full);
-        text-transform: uppercase;
-        letter-spacing: 0.02em;
-        background: var(--color-neutral-bg);
-        color: var(--color-neutral-text);
-      }
-      .status-draft {
-        background: var(--color-info-bg);
-        color: var(--color-info-text);
-      }
-      .status-approved {
-        background: var(--color-success-bg);
-        color: var(--color-success-text);
-      }
-      .status-rejected {
-        background: var(--color-danger-bg);
-        color: var(--color-danger-badge-text);
-      }
-      .status-replied {
-        background: var(--color-info-bg);
-        color: var(--color-info-text);
-      }
-      .status-followed_up {
-        background: var(--color-warning-bg);
-        color: var(--color-warning-text);
-      }
-      .status-opted_out {
-        background: var(--color-neutral-bg);
-        color: var(--color-neutral-text);
-      }
       #cap {
-        margin-bottom: var(--space-3);
+        margin-bottom: var(--space-4);
+      }
+      th[data-sort-key] {
+        cursor: pointer;
+        user-select: none;
+      }
+      th[data-sort-key]:hover {
+        color: var(--color-text);
+      }
+      th[data-sort-key]:focus-visible {
+        outline: 2px solid var(--color-accent);
+        outline-offset: 2px;
+      }
+      .sort-indicator {
+        display: inline-block;
+        width: 1em;
+        color: var(--color-accent);
       }
     </style>
   </head>
@@ -66,17 +48,17 @@
         override everything else; a company with a follow-up shows "followed up" once one exists,
         regardless of that follow-up's own review status).
       </p>
-      <div id="cap" class="muted"></div>
+      <div id="cap"></div>
       <div class="table-wrap">
         <table>
           <thead>
             <tr>
-              <th>Company</th>
-              <th>Role</th>
-              <th>Status</th>
+              <th data-sort-key="companyName">Company<span class="sort-indicator"></span></th>
+              <th data-sort-key="roleTitle">Role<span class="sort-indicator"></span></th>
+              <th data-sort-key="status">Status<span class="sort-indicator"></span></th>
               <th>Recipient</th>
-              <th>Sent</th>
-              <th>Replied</th>
+              <th data-sort-key="sentAt">Sent<span class="sort-indicator"></span></th>
+              <th data-sort-key="repliedAt">Replied<span class="sort-indicator"></span></th>
               <th>Follow-up?</th>
               <th></th>
             </tr>
@@ -86,6 +68,6 @@
       </div>
     </main>
 
-    <script src="/tracker.js"></script>
+    <script type="module" src="/tracker.js"></script>
   </body>
 </html>

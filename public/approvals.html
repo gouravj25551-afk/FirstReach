@@ -21,28 +21,6 @@
         gap: var(--space-2);
         flex-wrap: wrap;
       }
-      .status {
-        display: inline-block;
-        font-size: var(--text-xs);
-        padding: 0.15rem 0.5rem;
-        border-radius: var(--radius-full);
-        text-transform: uppercase;
-        letter-spacing: 0.02em;
-        background: var(--color-neutral-bg);
-        color: var(--color-neutral-text);
-      }
-      .status-draft {
-        background: var(--color-info-bg);
-        color: var(--color-info-text);
-      }
-      .status-approved {
-        background: var(--color-success-bg);
-        color: var(--color-success-text);
-      }
-      .status-rejected {
-        background: var(--color-danger-bg);
-        color: var(--color-danger-badge-text);
-      }
       .draft-columns {
         display: grid;
         grid-template-columns: 1.3fr 1fr;
@@ -153,6 +131,6 @@
       <div id="drafts"></div>
     </main>
 
-    <script src="/approvals.js"></script>
+    <script type="module" src="/approvals.js"></script>
   </body>
 </html>

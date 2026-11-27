@@ -1,12 +1,29 @@
+import { sortRows, statusBadge } from './ui-utils.js';
+
 const rowsEl = document.getElementById('rows');
 const capEl = document.getElementById('cap');
+const table = rowsEl.closest('table');
+
+let allRows = [];
+let sortState = { key: null, direction: 'asc' };
 
 async function load() {
   const data = await fetch('/api/tracker').then((r) => r.json());
-  capEl.textContent = `Today's cap: ${data.capUsedToday}/${data.capLimit} used.`;
+  capEl.replaceChildren();
+  const capBadge = document.createElement('span');
+  capBadge.className =
+    data.capUsedToday >= data.capLimit ? 'badge badge-warning' : 'badge badge-info';
+  capBadge.textContent = `${data.capUsedToday}/${data.capLimit} sent today`;
+  capEl.appendChild(capBadge);
 
+  allRows = data.rows;
+  renderRows();
+}
+
+function renderRows() {
   rowsEl.replaceChildren();
-  if (data.rows.length === 0) {
+
+  if (allRows.length === 0) {
     const row = document.createElement('tr');
     const cell = document.createElement('td');
     cell.colSpan = 8;
@@ -17,9 +34,48 @@ async function load() {
     return;
   }
 
-  for (const row of data.rows) {
+  const rows = sortState.key ? sortRows(allRows, sortState.key, sortState.direction) : allRows;
+  for (const row of rows) {
     rowsEl.appendChild(buildRow(row));
   }
+}
+
+function setUpSorting() {
+  const headers = table.querySelectorAll('th[data-sort-key]');
+  for (const header of headers) {
+    header.setAttribute('tabindex', '0');
+    header.setAttribute('role', 'button');
+    const key = header.dataset.sortKey;
+    const activate = () => {
+      sortState =
+        sortState.key === key
+          ? { key, direction: sortState.direction === 'asc' ? 'desc' : 'asc' }
+          : { key, direction: 'asc' };
+      updateSortIndicators(headers);
+      renderRows();
+    };
+    header.addEventListener('click', activate);
+    header.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        activate();
+      }
+    });
+  }
+}
+
+function updateSortIndicators(headers) {
+  for (const header of headers) {
+    header.setAttribute('aria-sort', 'none');
+    const indicator = header.querySelector('.sort-indicator');
+    if (indicator) indicator.textContent = '';
+  }
+  if (!sortState.key) return;
+  const active = table.querySelector(`th[data-sort-key="${sortState.key}"]`);
+  if (!active) return;
+  active.setAttribute('aria-sort', sortState.direction === 'asc' ? 'ascending' : 'descending');
+  const indicator = active.querySelector('.sort-indicator');
+  if (indicator) indicator.textContent = sortState.direction === 'asc' ? ' ▲' : ' ▼';
 }
 
 function buildRow(row) {
@@ -29,9 +85,10 @@ function buildRow(row) {
   tr.appendChild(textCell(row.roleTitle));
 
   const statusCell = document.createElement('td');
+  const { label, className } = statusBadge(row.status);
   const badge = document.createElement('span');
-  badge.className = `status status-${row.status}`;
-  badge.textContent = row.status.replace('_', ' ');
+  badge.className = `badge ${className}`;
+  badge.textContent = label;
   statusCell.appendChild(badge);
   tr.appendChild(statusCell);
 
@@ -52,6 +109,7 @@ function buildRow(row) {
   }
   if (row.recipientEmail && row.status !== 'opted_out') {
     const optOutBtn = document.createElement('button');
+    optOutBtn.className = 'btn-danger';
     optOutBtn.textContent = 'Mark opted out';
     optOutBtn.style.marginLeft = '0.3rem';
     optOutBtn.addEventListener('click', async () => {
@@ -80,4 +138,5 @@ function formatDate(iso) {
   return iso.slice(0, 10);
 }
 
+setUpSorting();
 load();

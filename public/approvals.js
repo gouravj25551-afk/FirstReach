@@ -1,3 +1,5 @@
+import { statusBadge } from './ui-utils.js';
+
 const container = document.getElementById('drafts');
 
 async function loadDrafts() {
@@ -35,13 +37,14 @@ function buildCard(draftItem) {
   const header = document.createElement('header');
   const title = document.createElement('strong');
   title.textContent = `${draftItem.companyName} — ${draftItem.roleTitle}`;
+  const { label, className } = statusBadge(draftItem.status);
   const status = document.createElement('span');
-  status.className = `status status-${draftItem.status}`;
-  status.textContent = draftItem.status;
+  status.className = `badge ${className}`;
+  status.textContent = label;
   header.append(title, status);
   if (draftItem.followUpOf) {
     const followUpTag = document.createElement('span');
-    followUpTag.className = 'status';
+    followUpTag.className = 'badge badge-neutral';
     followUpTag.textContent = `follow-up of #${draftItem.followUpOf}`;
     header.appendChild(followUpTag);
   }

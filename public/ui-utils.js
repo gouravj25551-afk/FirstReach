@@ -94,3 +94,42 @@ export function signalStatusBadge(status) {
     className: SIGNAL_STATUS_BADGES[status] ?? 'badge-neutral',
   };
 }
+
+// Draft/tracker status → badge color. Shared by the approvals and tracker
+// pages so the same status always looks the same everywhere.
+const DRAFT_STATUS_BADGES = {
+  draft: 'badge-info',
+  approved: 'badge-success',
+  rejected: 'badge-danger',
+  sent: 'badge-neutral',
+  replied: 'badge-info',
+  followed_up: 'badge-warning',
+  opted_out: 'badge-neutral',
+};
+
+export function statusBadge(status) {
+  return {
+    label: status.replace(/_/g, ' '),
+    className: DRAFT_STATUS_BADGES[status] ?? 'badge-neutral',
+  };
+}
+
+/**
+ * Client-side sort over an already-fetched row array (the tracker loads
+ * everything in one request; sorting the table doesn't need another API
+ * call). Rows missing the sort key always sort last, regardless of
+ * direction — "no data yet" isn't the same as "the lowest value".
+ */
+export function sortRows(rows, key, direction = 'asc') {
+  const sign = direction === 'desc' ? -1 : 1;
+  return [...rows].sort((a, b) => {
+    const av = a[key];
+    const bv = b[key];
+    if (av == null && bv == null) return 0;
+    if (av == null) return 1;
+    if (bv == null) return -1;
+    if (av < bv) return -1 * sign;
+    if (av > bv) return 1 * sign;
+    return 0;
+  });
+}

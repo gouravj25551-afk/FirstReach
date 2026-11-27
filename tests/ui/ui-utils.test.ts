@@ -3,6 +3,8 @@ import {
   describeRunError,
   emptyStateMessage,
   signalStatusBadge,
+  sortRows,
+  statusBadge,
   trustScoreBadge,
 } from '../../public/ui-utils.js';
 
@@ -119,5 +121,61 @@ describe('signalStatusBadge', () => {
 
   it('humanizes underscores in the label', () => {
     expect(signalStatusBadge('skipped_no_key').label).toBe('skipped no key');
+  });
+});
+
+describe('statusBadge', () => {
+  it.each([
+    ['draft', 'badge-info'],
+    ['approved', 'badge-success'],
+    ['rejected', 'badge-danger'],
+    ['sent', 'badge-neutral'],
+    ['replied', 'badge-info'],
+    ['followed_up', 'badge-warning'],
+    ['opted_out', 'badge-neutral'],
+  ])('maps %s to %s', (status, className) => {
+    expect(statusBadge(status).className).toBe(className);
+  });
+
+  it('humanizes underscores in the label', () => {
+    expect(statusBadge('followed_up').label).toBe('followed up');
+  });
+
+  it('falls back to neutral for an unrecognized status', () => {
+    expect(statusBadge('something-new').className).toBe('badge-neutral');
+  });
+});
+
+describe('sortRows', () => {
+  const rows = [
+    { name: 'Charlie', sentAt: '2026-01-03' },
+    { name: 'Alice', sentAt: null },
+    { name: 'Bob', sentAt: '2026-01-01' },
+  ];
+
+  it('sorts strings ascending by default', () => {
+    expect(sortRows(rows, 'name', 'asc').map((r) => r.name)).toEqual(['Alice', 'Bob', 'Charlie']);
+  });
+
+  it('sorts strings descending', () => {
+    expect(sortRows(rows, 'name', 'desc').map((r) => r.name)).toEqual(['Charlie', 'Bob', 'Alice']);
+  });
+
+  it('always puts rows missing the sort key last, ascending', () => {
+    expect(sortRows(rows, 'sentAt', 'asc').map((r) => r.name)).toEqual(['Bob', 'Charlie', 'Alice']);
+  });
+
+  it('always puts rows missing the sort key last, descending too', () => {
+    expect(sortRows(rows, 'sentAt', 'desc').map((r) => r.name)).toEqual([
+      'Charlie',
+      'Bob',
+      'Alice',
+    ]);
+  });
+
+  it('does not mutate the original array', () => {
+    const original = [...rows];
+    sortRows(rows, 'name', 'asc');
+    expect(rows).toEqual(original);
   });
 });
