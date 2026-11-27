@@ -1,5 +1,7 @@
 # niche-outreach
 
+[![CI](https://github.com/gouravj25551-afk/FirstReach/actions/workflows/ci.yml/badge.svg)](https://github.com/gouravj25551-afk/FirstReach/actions/workflows/ci.yml)
+
 A local tool that finds companies hiring in a niche and location, drafts a
 short cold email for each role with an AI model you provide, and sends it
 only after you explicitly approve it. Searching, reading, and drafting are
