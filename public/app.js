@@ -219,13 +219,24 @@ function buildCompanyTrustCard(data, cell, companyId) {
   });
   actions.appendChild(checkBtn);
 
-  // Manual-check links: for whatever the tool genuinely couldn't confirm
-  // itself, the user can still open the real page and judge it directly.
-  for (const item of data.trust.breakdown) {
-    if (item.sourceUrl && (item.status === 'manual_check' || item.status === 'found')) {
-      actions.appendChild(manualCheckLink(item));
-    }
-  }
+  // Manual-check links: always present, regardless of what the automated
+  // check found — the point is letting the user confirm anything the tool
+  // couldn't (missing key, dead fetch, robots.txt, or just never run yet),
+  // not only showing a link when the tool already succeeded.
+  const bySignal = Object.fromEntries(data.trust.breakdown.map((item) => [item.signalType, item]));
+
+  actions.appendChild(
+    buildManualLink('Open DPIIT', bySignal.dpiit?.sourceUrl ?? 'https://www.startupindia.gov.in/'),
+  );
+  actions.appendChild(buildManualLink('Open website', `https://${data.company.domain}`));
+  actions.appendChild(
+    buildManualLink(
+      'Open funding search',
+      bySignal.funding?.status === 'found' && bySignal.funding.sourceUrl
+        ? bySignal.funding.sourceUrl
+        : `https://www.google.com/search?q=${encodeURIComponent(`${data.company.name} funding`)}`,
+    ),
+  );
 
   card.appendChild(actions);
   return card;
@@ -253,10 +264,10 @@ function buildBreakdownList(breakdown) {
   return list;
 }
 
-function manualCheckLink(item) {
+function buildManualLink(label, url) {
   const link = document.createElement('a');
-  link.href = item.sourceUrl;
-  link.textContent = `Open ${signalLabel(item.signalType)}`;
+  link.href = url;
+  link.textContent = label;
   link.target = '_blank';
   link.rel = 'noopener noreferrer';
   return link;
