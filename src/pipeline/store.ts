@@ -99,6 +99,24 @@ function migrate(db: Db): void {
       fetched_at TEXT NOT NULL,
       UNIQUE(company_id, provider)
     );
+
+    -- One row per runPipeline() call — queries/pages_skipped/roles_dropped
+    -- are JSON arrays (same convention as fetch_cache.value), so the full
+    -- detail behind "what did this search do" is never lost, only ever
+    -- appended to, never overwritten.
+    CREATE TABLE IF NOT EXISTS run_logs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      run_id TEXT NOT NULL UNIQUE,
+      niche TEXT NOT NULL,
+      location TEXT NOT NULL,
+      queries TEXT NOT NULL,
+      pages_read INTEGER NOT NULL,
+      pages_skipped TEXT NOT NULL,
+      roles_found INTEGER NOT NULL,
+      roles_dropped TEXT NOT NULL,
+      started_at TEXT NOT NULL,
+      finished_at TEXT NOT NULL
+    );
   `);
 
   ensureColumn(db, 'drafts', 'recipient_email', 'TEXT');

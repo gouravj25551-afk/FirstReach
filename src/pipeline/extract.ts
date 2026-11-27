@@ -2,15 +2,28 @@ import { randomUUID } from 'node:crypto';
 import type { AiProvider, CompletionUsage } from '../ai/types.js';
 import { ExtractEnvelopeSchema, RoleSchema, type FetchedPage, type Role } from './types.js';
 
+export interface DroppedRole {
+  /** Whatever the AI returned for this item, for debugging — never stored anywhere persistent beyond the run log. */
+  raw: unknown;
+  reason: string;
+}
+
 export interface ExtractOutcome {
   roles: Role[];
   droppedCount: number;
+  /** One entry per dropped item, naming which field(s) failed validation — not just a count. */
+  droppedReasons: DroppedRole[];
   usage: CompletionUsage;
 }
 
 export async function extract(pages: FetchedPage[], provider: AiProvider): Promise<ExtractOutcome> {
   if (pages.length === 0) {
-    return { roles: [], droppedCount: 0, usage: { inputTokens: 0, outputTokens: 0, costUsd: 0 } };
+    return {
+      roles: [],
+      droppedCount: 0,
+      droppedReasons: [],
+      usage: { inputTokens: 0, outputTokens: 0, costUsd: 0 },
+    };
   }
 
   const jobId = `extract-${randomUUID()}`;
@@ -26,17 +39,22 @@ export async function extract(pages: FetchedPage[], provider: AiProvider): Promi
   });
 
   const roles: Role[] = [];
-  let droppedCount = 0;
+  const droppedReasons: DroppedRole[] = [];
   for (const item of data) {
     const parsed = RoleSchema.safeParse(item);
     if (parsed.success) {
       roles.push(parsed.data);
     } else {
-      droppedCount += 1;
+      droppedReasons.push({
+        raw: item,
+        reason: parsed.error.issues
+          .map((i) => `${i.path.join('.') || '(root)'}: ${i.message}`)
+          .join('; '),
+      });
     }
   }
 
-  return { roles, droppedCount, usage };
+  return { roles, droppedCount: droppedReasons.length, droppedReasons, usage };
 }
 
 function buildExtractPrompt(pages: FetchedPage[]): string {

@@ -82,8 +82,10 @@ load-yc-seed` only ever reads a CSV/JSON file you maintain locally — it
 | Career page reader                                                            | **Manual trigger** — you supply one company's careers URL; AI-extracted like any other page                |
 | YC seed list loading                                                          | **Manual** — `npm run load-yc-seed` against a file you maintain, never a live scrape                       |
 
-Two UI pages beyond the search page: `/approvals.html` (review, approve,
-send) and `/tracker.html` (per-company status + today's cap usage).
+Three UI pages beyond the search page: `/approvals.html` (review, approve,
+send), `/tracker.html` (per-company status + today's cap usage), and
+`/runs.html` (what each search did — queries run, pages read, roles found,
+and every dropped role with why).
 
 ## Quick start
 

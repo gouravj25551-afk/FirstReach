@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>niche-outreach — runs</title>
+    <link rel="stylesheet" href="/ui.css" />
+    <script src="/theme.js"></script>
+    <style>
+      .run-row {
+        cursor: pointer;
+      }
+      .run-row:hover {
+        background: var(--color-bg-muted);
+      }
+      .run-detail {
+        background: var(--color-bg-subtle);
+      }
+      .run-detail-inner {
+        padding: var(--space-4);
+      }
+      .run-detail h3 {
+        margin: 0 0 var(--space-2);
+        font-size: var(--text-sm);
+        color: var(--color-text-muted);
+        text-transform: uppercase;
+        letter-spacing: 0.03em;
+      }
+      .run-detail ul {
+        list-style: none;
+        padding: 0;
+        margin: 0 0 var(--space-4);
+      }
+      .run-detail li {
+        padding: var(--space-1) 0;
+        border-top: 1px solid var(--color-border);
+        font-size: var(--text-sm);
+      }
+      .run-detail li:first-child {
+        border-top: none;
+      }
+      .run-detail pre {
+        white-space: pre-wrap;
+        font-family: inherit;
+        font-size: var(--text-xs);
+        margin: 0;
+      }
+    </style>
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="topbar-inner">
+        <a class="topbar-brand" href="/">niche-outreach</a>
+        <nav class="topbar-nav" aria-label="Primary">
+          <a href="/">Search</a>
+          <a href="/approvals.html">Approvals</a>
+          <a href="/tracker.html">Tracker</a>
+          <a href="/runs.html" aria-current="page">Runs</a>
+        </nav>
+        <button id="theme-toggle" class="theme-toggle" type="button">🌙 Dark</button>
+      </div>
+    </header>
+
+    <main>
+      <h1>Runs</h1>
+      <p class="muted">
+        What each search did: the queries it ran, how many pages it read, the roles it found, and
+        every role it dropped with the reason — click a row for the full detail. Most recent first.
+      </p>
+
+      <div id="error" class="error-panel" role="alert" hidden></div>
+      <div id="empty-state" class="empty-state" hidden></div>
+      <div id="loading-skeleton" class="loading-skeleton">
+        <div class="skeleton">Loading</div>
+        <div class="skeleton">Loading</div>
+      </div>
+      <div class="table-wrap">
+        <table id="runs-table" hidden>
+          <thead>
+            <tr>
+              <th>Niche</th>
+              <th>Location</th>
+              <th>Started</th>
+              <th>Pages read</th>
+              <th>Roles found</th>
+              <th>Roles dropped</th>
+            </tr>
+          </thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </div>
+    </main>
+
+    <script type="module" src="/runs.js"></script>
+  </body>
+</html>

@@ -5,8 +5,9 @@ import type { CompletionUsage } from '../ai/types.js';
 import { plan } from './plan.js';
 import { search } from './search.js';
 import { readPages, type SkippedPage } from './read.js';
-import { extract } from './extract.js';
+import { extract, type DroppedRole } from './extract.js';
 import { verify } from './verify.js';
+import { storeRunLog } from './run-log.js';
 import { storeRoles, type Db, type StoredRole } from './store.js';
 
 export interface RunResult {
@@ -16,6 +17,7 @@ export interface RunResult {
   queries: string[];
   roles: StoredRole[];
   droppedRoleCount: number;
+  droppedRoles: DroppedRole[];
   skippedPages: SkippedPage[];
   usage: { plan: CompletionUsage; extract: CompletionUsage };
 }
@@ -29,6 +31,7 @@ export async function runPipeline(
   fetchImpl: typeof fetch = fetch,
 ): Promise<RunResult> {
   const runId = randomUUID();
+  const startedAt = new Date().toISOString();
 
   const planOutcome = await plan(niche, location, providers.plan);
   const queries = planOutcome.result.queries.slice(0, env.MAX_SEARCHES_PER_RUN);
@@ -58,6 +61,19 @@ export async function runPipeline(
   const verifiedRoles = await verify(rolesWithSource, { fetchImpl });
   const stored = storeRoles(db, verifiedRoles);
 
+  storeRunLog(db, {
+    runId,
+    niche,
+    location,
+    queries,
+    pagesRead: pages.length,
+    pagesSkipped: skipped,
+    rolesFound: stored.length,
+    rolesDropped: extractOutcome.droppedReasons,
+    startedAt,
+    finishedAt: new Date().toISOString(),
+  });
+
   return {
     runId,
     niche,
@@ -65,6 +81,7 @@ export async function runPipeline(
     queries,
     roles: stored,
     droppedRoleCount: extractOutcome.droppedCount,
+    droppedRoles: extractOutcome.droppedReasons,
     skippedPages: skipped,
     usage: { plan: planOutcome.usage, extract: extractOutcome.usage },
   };

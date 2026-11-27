@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { Server } from 'node:http';
 import { createServer, type ServerDeps } from '../src/server.js';
 import { openDb, storeRoles, type Db } from '../src/pipeline/store.js';
+import { storeRunLog } from '../src/pipeline/run-log.js';
 import type { Env } from '../src/config/env.js';
 import type { AiProvider, CompletionRequest, CompletionResult } from '../src/ai/types.js';
 import type { VerifiedRole } from '../src/pipeline/types.js';
@@ -113,6 +114,76 @@ describe('createServer', () => {
       body: JSON.stringify({ niche: '' }),
     });
     expect(response.status).toBe(400);
+  });
+
+  describe('run logs', () => {
+    it('GET /api/runs lists summaries newest first, with no per-run detail', async () => {
+      const deps = testDeps();
+      storeRunLog(deps.db, {
+        runId: 'run-1',
+        niche: 'fintech internships',
+        location: 'Bangalore',
+        queries: ['fintech internship Bangalore'],
+        pagesRead: 2,
+        pagesSkipped: [],
+        rolesFound: 1,
+        rolesDropped: [],
+        startedAt: '2026-11-27T10:00:00.000Z',
+        finishedAt: '2026-11-27T10:00:01.000Z',
+      });
+      storeRunLog(deps.db, {
+        runId: 'run-2',
+        niche: 'backend internships',
+        location: 'Pune',
+        queries: ['backend internship Pune'],
+        pagesRead: 3,
+        pagesSkipped: [{ url: 'https://dead.example.com', reason: 'HTTP 404' }],
+        rolesFound: 0,
+        rolesDropped: [{ raw: {}, reason: 'apply_url: Required' }],
+        startedAt: '2026-11-27T11:00:00.000Z',
+        finishedAt: '2026-11-27T11:00:01.000Z',
+      });
+
+      const baseUrl = await listen(deps);
+      const response = await fetch(`${baseUrl}/api/runs`);
+      const body = await response.json();
+
+      expect(response.status).toBe(200);
+      expect(body.map((r: { runId: string }) => r.runId)).toEqual(['run-2', 'run-1']);
+      expect(body[0].rolesDroppedCount).toBe(1);
+      expect(body[0].queries).toBeUndefined();
+    });
+
+    it('GET /api/runs/:runId returns full detail, including dropped reasons', async () => {
+      const deps = testDeps();
+      storeRunLog(deps.db, {
+        runId: 'run-1',
+        niche: 'fintech internships',
+        location: 'Bangalore',
+        queries: ['fintech internship Bangalore'],
+        pagesRead: 2,
+        pagesSkipped: [{ url: 'https://dead.example.com', reason: 'HTTP 404' }],
+        rolesFound: 1,
+        rolesDropped: [{ raw: { company: 'Ghost' }, reason: 'source_url: Required' }],
+        startedAt: '2026-11-27T10:00:00.000Z',
+        finishedAt: '2026-11-27T10:00:01.000Z',
+      });
+
+      const baseUrl = await listen(deps);
+      const response = await fetch(`${baseUrl}/api/runs/run-1`);
+      const body = await response.json();
+
+      expect(response.status).toBe(200);
+      expect(body.queries).toEqual(['fintech internship Bangalore']);
+      expect(body.pagesSkipped).toEqual([{ url: 'https://dead.example.com', reason: 'HTTP 404' }]);
+      expect(body.rolesDropped[0].reason).toBe('source_url: Required');
+    });
+
+    it('GET /api/runs/:runId returns 404 for an unknown run id', async () => {
+      const baseUrl = await listen(testDeps());
+      const response = await fetch(`${baseUrl}/api/runs/nonexistent`);
+      expect(response.status).toBe(404);
+    });
   });
 
   describe('/api/drafts', () => {

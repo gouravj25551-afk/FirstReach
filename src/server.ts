@@ -34,6 +34,7 @@ import { buildSendPreview, sendApprovedDrafts } from './send/send-service.js';
 import { getCompanyTrust, refreshCompanyTrust } from './trust/company-trust.js';
 import { loadWeights } from './trust/score.js';
 import { findAllContacts, getStoredContacts } from './contacts/store.js';
+import { getRunLog, listRunLogs } from './pipeline/run-log.js';
 
 function logStageUsage(label: string, stage: string, usage: CompletionUsage): void {
   const cost = usage.costUsd === null ? 'unknown' : `$${usage.costUsd.toFixed(4)}`;
@@ -537,6 +538,34 @@ export function createServer(deps: ServerDeps): Express {
     } catch (error) {
       res.status(500).json({ error: (error as Error).message });
     }
+  });
+
+  // Lightweight summaries of recent runs, newest first — what each search
+  // did at a glance. Full per-run detail (every query, every skipped page
+  // and why, every dropped role and why) is a separate request below so
+  // this list stays small even with a long run history.
+  app.get('/api/runs', (req, res) => {
+    const limit = z.coerce
+      .number()
+      .int()
+      .positive()
+      .max(100)
+      .default(20)
+      .safeParse(req.query.limit);
+    if (!limit.success) {
+      res.status(400).json({ error: 'Invalid limit' });
+      return;
+    }
+    res.json(listRunLogs(deps.db, limit.data));
+  });
+
+  app.get('/api/runs/:runId', (req, res) => {
+    const log = getRunLog(deps.db, req.params.runId);
+    if (!log) {
+      res.status(404).json({ error: `No run with id ${req.params.runId}` });
+      return;
+    }
+    res.json(log);
   });
 
   // Every filter here is applied in SQL (see roles-query.ts), never by

@@ -35,6 +35,7 @@ describe('extract', () => {
     expect(outcome).toEqual({
       roles: [],
       droppedCount: 0,
+      droppedReasons: [],
       usage: { inputTokens: 0, outputTokens: 0, costUsd: 0 },
     });
     expect(called).toBe(false);
@@ -71,6 +72,9 @@ describe('extract', () => {
     expect(outcome.roles[0]?.company).toBe('Acme Fintech');
     expect(outcome.roles[0]?.source_url).toBe(page.url);
     expect(outcome.droppedCount).toBe(2);
+    expect(outcome.droppedReasons).toHaveLength(2);
+    expect(outcome.droppedReasons[0]?.reason).toMatch(/source_url/);
+    expect(outcome.droppedReasons[1]?.reason).toMatch(/apply_url/);
     expect(outcome.usage).toEqual({ inputTokens: 42, outputTokens: 7, costUsd: 0.001 });
   });
 
