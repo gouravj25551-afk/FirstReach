@@ -144,7 +144,7 @@ async function respectRateLimit(
   }
 }
 
-function looksLikeLoginOrCaptcha(html: string): boolean {
+export function looksLikeLoginOrCaptcha(html: string): boolean {
   const lower = html.toLowerCase();
   return LOGIN_OR_CAPTCHA_MARKERS.some((marker) => lower.includes(marker));
 }

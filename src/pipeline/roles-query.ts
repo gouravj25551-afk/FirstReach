@@ -5,7 +5,7 @@ export interface RoleFilters {
   hiringStatus?: 'verified' | 'unverified';
   trustMin?: number;
   trustMax?: number;
-  source?: 'google' | 'hn' | 'yc';
+  source?: 'google' | 'hn' | 'yc' | 'career-page' | 'yc-seed';
   location?: string;
   hasDraft?: boolean;
 }

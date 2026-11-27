@@ -2,8 +2,11 @@ import express, { type Express, type Response } from 'express';
 import { z } from 'zod';
 import type { Env } from './config/env.js';
 import type { Providers } from './ai/provider-factory.js';
-import { getCompany, getStoredRole, type Db } from './pipeline/store.js';
+import { getCompany, getStoredRole, storeRoles, type Db } from './pipeline/store.js';
 import { runPipeline, type RunResult } from './pipeline/run.js';
+import { readCareerPage } from './pipeline/career-page.js';
+import { extract } from './pipeline/extract.js';
+import { verify } from './pipeline/verify.js';
 import { draft, DraftValidationError } from './pipeline/draft.js';
 import { loadProfile } from './pipeline/profile.js';
 import type { CompletionUsage } from './ai/types.js';
@@ -59,6 +62,10 @@ const CreateDraftRequestSchema = z.object({
   roleId: z.coerce.number().int().positive(),
 });
 
+const CareerPageRequestSchema = z.object({
+  url: z.string().trim().url(),
+});
+
 const EditDraftRequestSchema = z.object({
   subject: z.string().trim().min(1),
   body: z.string().trim().min(1),
@@ -71,7 +78,7 @@ const RoleFiltersQuerySchema = z.object({
   hiringStatus: z.enum(['verified', 'unverified']).optional(),
   trustMin: z.coerce.number().int().min(0).max(100).optional(),
   trustMax: z.coerce.number().int().min(0).max(100).optional(),
-  source: z.enum(['google', 'hn', 'yc']).optional(),
+  source: z.enum(['google', 'hn', 'yc', 'career-page', 'yc-seed']).optional(),
   location: z.string().trim().min(1).optional(),
   hasDraft: z
     .enum(['true', 'false'])
@@ -483,6 +490,50 @@ export function createServer(deps: ServerDeps): Express {
     try {
       const contacts = await findAllContacts(deps.db, deps.env, company);
       res.json({ company, contacts });
+    } catch (error) {
+      res.status(500).json({ error: (error as Error).message });
+    }
+  });
+
+  // Reads one company's careers page on request (never automatic), caches
+  // the fetch for a day, and stops with a clear status instead of guessing
+  // if the page is client-rendered, robots-disallowed, or a blocked
+  // domain. Any roles found go through the exact same verify/store stages
+  // as the main search pipeline, so they're deduplicated the same way.
+  app.post('/api/companies/:id/career-page', async (req, res) => {
+    const id = CompanyIdParamSchema.safeParse(req.params.id);
+    const body = CareerPageRequestSchema.safeParse(req.body);
+    if (!id.success || !body.success) {
+      res.status(400).json({ error: 'Invalid company id or url' });
+      return;
+    }
+    const company = getCompany(deps.db, id.data);
+    if (!company) {
+      res.status(404).json({ error: `No company with id ${id.data}` });
+      return;
+    }
+
+    try {
+      const outcome = await readCareerPage(deps.db, body.data.url);
+      if (outcome.status !== 'ok' || !outcome.page) {
+        res.json({ status: outcome.status, detail: outcome.detail, roles: [] });
+        return;
+      }
+
+      const extractOutcome = await extract([outcome.page], deps.providers.extract);
+      logStageUsage(`career page for company ${id.data}`, 'extract', extractOutcome.usage);
+      const verifiedRoles = await verify(extractOutcome.roles);
+      const stored = storeRoles(
+        deps.db,
+        verifiedRoles.map((role) => ({ ...role, source: 'career-page' as const })),
+      );
+
+      res.json({
+        status: 'ok',
+        detail: outcome.detail,
+        roles: stored,
+        droppedCount: extractOutcome.droppedCount,
+      });
     } catch (error) {
       res.status(500).json({ error: (error as Error).message });
     }

@@ -58,11 +58,12 @@ export const VerifiedRoleSchema = RoleSchema.extend({
   domain: z.string().min(1),
   verified: z.boolean(),
   manualApply: z.boolean(),
-  // Which search channel this role came from — optional so Phase 1-3 code
-  // and tests that never set it keep working unchanged. 'yc' is accepted
-  // now even though no adapter produces it yet (Phase 4 chose to defer the
-  // YC directory adapter — see README).
-  source: z.enum(['google', 'hn', 'yc']).optional(),
+  // Which channel this role came from — optional so Phase 1-3 code and
+  // tests that never set it keep working unchanged. 'yc' predates the
+  // Phase 6 seed list (Phase 4 deferred a real YC directory adapter — see
+  // README); 'career-page' is a single company's careers page, read on
+  // request (Phase 6); 'yc-seed' is the user-maintained YC seed list.
+  source: z.enum(['google', 'hn', 'yc', 'career-page', 'yc-seed']).optional(),
 });
 export type VerifiedRole = z.infer<typeof VerifiedRoleSchema>;
 
