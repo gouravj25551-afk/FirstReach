@@ -299,6 +299,35 @@ Every company card always shows three manual-check links — **Open DPIIT**,
 **Open website**, **Open funding search** — regardless of what the automated
 check found, so you can verify or double-check anything yourself.
 
+## Design system
+
+The UI (`public/`) is plain HTML/CSS/JS — no framework. One shared
+stylesheet, `public/ui.css`, defines the design tokens every page builds on:
+
+| Token group  | Examples                                                                           | Purpose                                                                         |
+| ------------ | ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| Color        | `--color-bg`, `--color-text`, `--color-accent`, `--color-border`                   | Neutral palette + one accent (blue); re-defined for dark mode                   |
+| Status color | `--color-success-bg` / `-text`, `-danger-*`, `-warning-*`, `-info-*`, `-neutral-*` | Badge backgrounds/text — always paired with a text label, never the only signal |
+| Spacing      | `--space-1` (0.25rem) … `--space-8` (3rem)                                         | A consistent scale instead of one-off margins                                   |
+| Type         | `--font-sans` (system font stack), `--text-xs` … `--text-2xl`                      | Readable, no webfont to load                                                    |
+| Radius       | `--radius-sm/md/lg/full`                                                           | Buttons, cards, badges                                                          |
+| Shadow       | `--shadow-sm`, `--shadow-md`                                                       | Used sparingly — cards and toasts only                                          |
+
+**Themes:** light is the default; dark applies automatically via
+`prefers-color-scheme`, and can also be forced either way with
+`data-theme="light"` / `data-theme="dark"` on `<html>` — the nav's theme
+toggle button sets this and remembers your choice in `localStorage`.
+
+**Base components** in `ui.css`: buttons (`.btn-primary`, `.btn-danger`,
+`.btn-ghost`, and the plain default), inputs/labels, `.card`, `.badge-*`,
+tables, the top nav (`.topbar`), toasts, and `.skeleton` loading
+placeholders. All interactive elements get a visible focus ring
+(`:focus-visible`) — never suppressed.
+
+### Screenshots
+
+<!-- Replaced with real screenshots after a UI pass; see public/ui.css and the page HTML for the current look. -->
+
 ## Development
 
 ```bash
