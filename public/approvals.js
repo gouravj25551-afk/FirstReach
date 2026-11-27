@@ -23,6 +23,9 @@ function render(drafts) {
   }
 }
 
+/** Draft (what you're reviewing) on the left, source + role details you'd
+ * fact-check against on the right — stacks to one column on narrow
+ * screens, see .draft-card in approvals.html. */
 function buildCard(draftItem) {
   const card = document.createElement('div');
   card.className = 'draft-card';
@@ -44,52 +47,27 @@ function buildCard(draftItem) {
   }
   card.appendChild(header);
 
+  const columns = document.createElement('div');
+  columns.className = 'draft-columns';
+
   const editable = draftItem.status === 'draft';
 
-  const subjectLabel = document.createElement('div');
-  subjectLabel.className = 'subject';
-  subjectLabel.textContent = 'Subject';
+  // --- Left: the draft itself ---
+  const left = document.createElement('div');
+  left.className = 'draft-left';
+
   const subjectInput = document.createElement('input');
+  subjectInput.id = `subject-${draftItem.id}`;
   subjectInput.type = 'text';
   subjectInput.value = draftItem.subject;
-  subjectInput.style.width = '100%';
   subjectInput.disabled = !editable;
-  card.append(subjectLabel, subjectInput);
+  left.append(labelFor(subjectInput.id, 'Subject'), subjectInput);
 
-  const bodyLabel = document.createElement('div');
-  bodyLabel.className = 'subject';
-  bodyLabel.textContent = 'Body';
   const bodyTextarea = document.createElement('textarea');
+  bodyTextarea.id = `body-${draftItem.id}`;
   bodyTextarea.value = draftItem.body;
   bodyTextarea.disabled = !editable;
-  card.append(bodyLabel, bodyTextarea);
-
-  const links = document.createElement('div');
-  links.className = 'links';
-  links.append(linkTag(draftItem.sourceUrl, 'Source'), linkTag(draftItem.applyUrl, 'Apply'));
-  card.appendChild(links);
-
-  const recipientEditable = draftItem.status !== 'sent';
-  const recipientLabel = document.createElement('div');
-  recipientLabel.className = 'subject';
-  recipientLabel.textContent = 'Recipient email';
-  const recipientInput = document.createElement('input');
-  recipientInput.type = 'email';
-  recipientInput.placeholder = 'found on the source page, or entered here — never guessed';
-  recipientInput.value = draftItem.recipientEmail ?? '';
-  recipientInput.style.width = '100%';
-  recipientInput.disabled = !recipientEditable;
-  card.append(recipientLabel, recipientInput);
-
-  if (draftItem.sendError) {
-    const sendErrorEl = document.createElement('div');
-    sendErrorEl.className = 'error';
-    sendErrorEl.textContent = `Last send attempt failed: ${draftItem.sendError}`;
-    card.appendChild(sendErrorEl);
-  }
-
-  const actions = document.createElement('div');
-  actions.className = 'actions';
+  left.append(labelFor(bodyTextarea.id, 'Body'), bodyTextarea);
 
   const saveBtn = actionButton('Save edit', editable, async () => {
     await callApi(`/api/drafts/${draftItem.id}`, 'PATCH', {
@@ -97,13 +75,37 @@ function buildCard(draftItem) {
       body: bodyTextarea.value,
     });
   });
+  left.appendChild(saveBtn);
 
+  // --- Right: what to fact-check the draft against ---
+  const right = document.createElement('div');
+  right.className = 'draft-right card';
+
+  const detailsHeading = document.createElement('h3');
+  detailsHeading.textContent = 'Check before approving';
+  right.appendChild(detailsHeading);
+
+  const sourceLink = linkTag(draftItem.sourceUrl, 'Open source page');
+  sourceLink.className = 'btn source-link';
+  right.appendChild(sourceLink);
+  right.appendChild(linkTag(draftItem.applyUrl, 'Open apply page'));
+
+  const recipientEditable = draftItem.status !== 'sent';
+  const recipientInput = document.createElement('input');
+  recipientInput.id = `recipient-${draftItem.id}`;
+  recipientInput.type = 'email';
+  recipientInput.placeholder = 'found on the source page, or entered here — never guessed';
+  recipientInput.value = draftItem.recipientEmail ?? '';
+  recipientInput.disabled = !recipientEditable;
+  right.append(labelFor(recipientInput.id, 'Recipient email'), recipientInput);
+
+  const recipientActions = document.createElement('div');
+  recipientActions.className = 'actions';
   const saveRecipientBtn = actionButton('Save recipient', recipientEditable, async () => {
     await callApi(`/api/drafts/${draftItem.id}/recipient`, 'PATCH', {
       recipientEmail: recipientInput.value,
     });
   });
-
   const optOutBtn = actionButton(
     'Mark recipient opted out',
     Boolean(draftItem.recipientEmail),
@@ -111,21 +113,41 @@ function buildCard(draftItem) {
       await callApi('/api/opt-outs', 'POST', { email: draftItem.recipientEmail, reason: 'manual' });
     },
   );
+  optOutBtn.classList.add('btn-danger');
+  recipientActions.append(saveRecipientBtn, optOutBtn);
+  right.appendChild(recipientActions);
+
+  if (draftItem.sendError) {
+    const sendErrorEl = document.createElement('div');
+    sendErrorEl.className = 'error';
+    sendErrorEl.textContent = `Last send attempt failed: ${draftItem.sendError}`;
+    right.appendChild(sendErrorEl);
+  }
+
+  columns.append(left, right);
+  card.appendChild(columns);
+
+  // --- Status actions: full-width, approve is the primary action ---
+  const actions = document.createElement('div');
+  actions.className = 'actions status-actions';
 
   const approveBtn = actionButton('Approve', editable, async () => {
     await callApi(`/api/drafts/${draftItem.id}/approve`, 'POST');
   });
+  approveBtn.classList.add('btn-primary');
 
   const rejectBtn = actionButton('Reject', editable, async () => {
     await callApi(`/api/drafts/${draftItem.id}/reject`, 'POST');
   });
+  rejectBtn.classList.add('btn-danger');
 
   const canRegenerate = draftItem.status === 'draft' || draftItem.status === 'rejected';
   const regenerateBtn = actionButton('Regenerate', canRegenerate, async () => {
     await callApi(`/api/drafts/${draftItem.id}/regenerate`, 'POST');
   });
+  regenerateBtn.classList.add('btn-ghost');
 
-  actions.append(saveBtn, saveRecipientBtn, optOutBtn, approveBtn, rejectBtn, regenerateBtn);
+  actions.append(approveBtn, rejectBtn, regenerateBtn);
   card.appendChild(actions);
   card.appendChild(errorEl);
 
@@ -168,6 +190,13 @@ function linkTag(url, label) {
   link.target = '_blank';
   link.rel = 'noopener noreferrer';
   return link;
+}
+
+function labelFor(inputId, text) {
+  const label = document.createElement('label');
+  label.htmlFor = inputId;
+  label.textContent = text;
+  return label;
 }
 
 const previewBtn = document.getElementById('preview-send-btn');
