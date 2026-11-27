@@ -123,4 +123,43 @@ describe('readPages', () => {
     expect(skipped).toHaveLength(1);
     expect(skipped[0]?.reason).toMatch(/max pages per run/);
   });
+
+  it('retries a transient fetch failure and still returns the page', async () => {
+    let attempts = 0;
+    const fetchImpl = (async (input: string | URL) => {
+      const url = new URL(input.toString());
+      if (url.pathname === '/robots.txt') return notFoundResponse();
+      attempts += 1;
+      if (attempts === 1) throw new Error('ECONNRESET');
+      return htmlResponse(careersHtml);
+    }) as typeof fetch;
+
+    const { pages, skipped } = await readPages(['https://acme-fintech.example.com/careers'], {
+      maxPages: 10,
+      minDelayMsPerDomain: 0,
+      fetchImpl,
+    });
+
+    expect(skipped).toEqual([]);
+    expect(pages).toHaveLength(1);
+    expect(attempts).toBe(2);
+  });
+
+  it('skips with a clear, attempt-counted error after retries are exhausted', async () => {
+    const fetchImpl = (async (input: string | URL) => {
+      const url = new URL(input.toString());
+      if (url.pathname === '/robots.txt') return notFoundResponse();
+      throw new Error('ECONNRESET');
+    }) as typeof fetch;
+
+    const { pages, skipped } = await readPages(['https://acme-fintech.example.com/careers'], {
+      maxPages: 10,
+      minDelayMsPerDomain: 0,
+      fetchImpl,
+    });
+
+    expect(pages).toEqual([]);
+    expect(skipped[0]?.reason).toMatch(/failed after 3 attempts/);
+    expect(skipped[0]?.reason).toMatch(/ECONNRESET/);
+  });
 });

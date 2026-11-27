@@ -1,4 +1,5 @@
 import * as cheerio from 'cheerio';
+import { withRetry, RetryExhaustedError } from './retry.js';
 import { SearchResultSchema, type SearchResult } from './types.js';
 
 export interface SearchConfig {
@@ -31,6 +32,30 @@ export async function search(
   });
 }
 
+/**
+ * Retries a transient network failure (3 attempts, exponential backoff)
+ * before giving up — one flaky request shouldn't end a whole search when
+ * trying again a moment later would likely succeed. A search channel that
+ * still fails after retries is treated the same as it always was (no
+ * results from that channel, the rest of the run continues), but the
+ * clear final error is logged rather than silently swallowed.
+ */
+async function fetchWithRetry(
+  label: string,
+  url: string,
+  fetchImpl: typeof fetch,
+): Promise<Response | null> {
+  try {
+    return await withRetry(label, () => fetchImpl(url));
+  } catch (error) {
+    if (error instanceof RetryExhaustedError) {
+      console.warn(error.message);
+      return null;
+    }
+    throw error;
+  }
+}
+
 async function searchGoogle(
   query: string,
   config: SearchConfig,
@@ -45,8 +70,8 @@ async function searchGoogle(
   url.searchParams.set('q', query);
   url.searchParams.set('num', String(Math.min(maxResults, 10)));
 
-  const response = await fetchImpl(url.toString());
-  if (!response.ok) return [];
+  const response = await fetchWithRetry(`Google search for "${query}"`, url.toString(), fetchImpl);
+  if (!response || !response.ok) return [];
 
   const body = (await response.json()) as {
     items?: Array<{ link?: string; title?: string; snippet?: string }>;
@@ -78,8 +103,8 @@ async function searchHackerNews(
   url.searchParams.set('tags', `comment,story_${storyId}`);
   url.searchParams.set('query', query);
 
-  const response = await fetchImpl(url.toString());
-  if (!response.ok) return [];
+  const response = await fetchWithRetry(`HN search for "${query}"`, url.toString(), fetchImpl);
+  if (!response || !response.ok) return [];
 
   const body = (await response.json()) as {
     hits?: Array<{ objectID: string; comment_text?: string | null; author?: string }>;
@@ -107,8 +132,12 @@ async function findWhoIsHiringStoryId(fetchImpl: typeof fetch): Promise<string |
   url.searchParams.set('tags', 'story');
   url.searchParams.set('query', 'Who is hiring');
 
-  const response = await fetchImpl(url.toString());
-  if (!response.ok) return null;
+  const response = await fetchWithRetry(
+    'HN "Who is hiring" story lookup',
+    url.toString(),
+    fetchImpl,
+  );
+  if (!response || !response.ok) return null;
 
   const body = (await response.json()) as { hits?: Array<{ objectID: string; title?: string }> };
   const hit = (body.hits ?? []).find((h) => h.title?.toLowerCase().includes('who is hiring'));

@@ -112,4 +112,36 @@ describe('readCareerPage', () => {
 
     expect(fetchCount).toBe(1);
   });
+
+  it('retries a transient fetch failure and still extracts the page', async () => {
+    db = openDb(':memory:');
+    const html = loadFixtureText('pages/acme-careers.html');
+    let attempts = 0;
+    const fetchImpl = (async (input: string | URL) => {
+      const url = new URL(input.toString());
+      if (url.pathname === '/robots.txt') return notFoundResponse();
+      attempts += 1;
+      if (attempts === 1) throw new Error('ECONNRESET');
+      return htmlResponse(html);
+    }) as typeof fetch;
+
+    const result = await readCareerPage(db, 'https://acme-fintech.test/careers', fetchImpl);
+
+    expect(result.status).toBe('ok');
+    expect(attempts).toBe(2);
+  });
+
+  it('reports fetch_failed with a clear, attempt-counted message once retries are exhausted', async () => {
+    db = openDb(':memory:');
+    const fetchImpl = (async (input: string | URL) => {
+      const url = new URL(input.toString());
+      if (url.pathname === '/robots.txt') return notFoundResponse();
+      throw new Error('ECONNRESET');
+    }) as typeof fetch;
+
+    const result = await readCareerPage(db, 'https://acme-fintech.test/careers', fetchImpl);
+
+    expect(result.status).toBe('fetch_failed');
+    expect(result.detail).toMatch(/failed after 3 attempts/);
+  });
 });

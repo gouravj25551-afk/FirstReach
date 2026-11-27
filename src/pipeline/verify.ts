@@ -1,4 +1,5 @@
 import { isBlockedDomain } from './blocklist.js';
+import { withRetry } from './retry.js';
 import { VerifiedRoleSchema, type Role, type VerifiedRole } from './types.js';
 
 export interface VerifyConfig {
@@ -39,12 +40,24 @@ function normalizeCompanyName(name: string): string {
   return name.trim().toLowerCase().replace(/\s+/g, ' ');
 }
 
+/**
+ * 2 attempts (not the usual 3) — this runs once per unique role, so a
+ * dead link shouldn't cost a long chain of retries, but one retry still
+ * catches a merely-transient failure before the role is dropped for good.
+ */
 async function pageLoads(url: string, fetchImpl: typeof fetch): Promise<boolean> {
   try {
-    const head = await fetchImpl(url, { method: 'HEAD' });
-    if (head.ok) return true;
-    const get = await fetchImpl(url, { method: 'GET' });
-    return get.ok;
+    return await withRetry(
+      `checking ${url}`,
+      async () => {
+        const head = await fetchImpl(url, { method: 'HEAD' });
+        if (head.ok) return true;
+        const get = await fetchImpl(url, { method: 'GET' });
+        if (!get.ok) throw new Error(`HTTP ${get.status}`);
+        return true;
+      },
+      { maxAttempts: 2, baseDelayMs: 200 },
+    );
   } catch {
     return false;
   }

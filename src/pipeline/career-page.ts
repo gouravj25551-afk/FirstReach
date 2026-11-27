@@ -2,6 +2,7 @@ import * as cheerio from 'cheerio';
 import { getCached, setCached } from '../trust/cache.js';
 import { isBlockedDomain } from './blocklist.js';
 import { looksLikeLoginOrCaptcha } from './read.js';
+import { withRetry } from './retry.js';
 import { isAllowedByRobots } from './robots.js';
 import type { FetchedPage } from './types.js';
 import type { Db } from './store.js';
@@ -74,14 +75,16 @@ export async function readCareerPage(
 
   let response: Response;
   try {
-    response = await fetchImpl(url, { headers: { 'User-Agent': userAgent } });
+    response = await withRetry(`fetching ${url}`, () =>
+      fetchImpl(url, { headers: { 'User-Agent': userAgent } }),
+    );
   } catch (error) {
     // Fetch failures are not cached — a transient network error today
     // shouldn't block a retry later the same day.
     return {
       status: 'fetch_failed',
       page: null,
-      detail: `Fetch failed: ${(error as Error).message}`,
+      detail: (error as Error).message,
     };
   }
 

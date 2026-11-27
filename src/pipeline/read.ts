@@ -1,6 +1,7 @@
 import * as cheerio from 'cheerio';
 import { isBlockedDomain } from './blocklist.js';
 import { isAllowedByRobots } from './robots.js';
+import { withRetry } from './retry.js';
 import { FetchedPageSchema, type FetchedPage } from './types.js';
 
 export interface ReadConfig {
@@ -66,9 +67,13 @@ export async function readPages(urls: string[], config: ReadConfig): Promise<Rea
 
     let response: Response;
     try {
-      response = await fetchImpl(rawUrl, { headers: { 'User-Agent': userAgent } });
+      // 3 attempts, exponential backoff — a transient failure shouldn't
+      // drop a page that would have loaded fine a moment later.
+      response = await withRetry(`fetching ${rawUrl}`, () =>
+        fetchImpl(rawUrl, { headers: { 'User-Agent': userAgent } }),
+      );
     } catch (error) {
-      skipped.push({ url: rawUrl, reason: `fetch failed: ${(error as Error).message}` });
+      skipped.push({ url: rawUrl, reason: (error as Error).message });
       continue;
     }
     lastFetchAtByDomain.set(parsedUrl.hostname, Date.now());

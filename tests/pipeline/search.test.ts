@@ -47,4 +47,37 @@ describe('search', () => {
     expect(hnResult?.url).toBe('https://news.ycombinator.com/item?id=99999042');
     expect(hnResult?.snippet).toContain('FinWave Corp');
   });
+
+  it('retries a transient Google failure and still returns results', async () => {
+    let googleAttempts = 0;
+    const fetchImpl = (async (input: string | URL) => {
+      const url = new URL(input.toString());
+      if (url.hostname === 'www.googleapis.com') {
+        googleAttempts += 1;
+        if (googleAttempts === 1) throw new Error('ECONNRESET');
+        return jsonResponse(googleFixture);
+      }
+      return notFoundResponse();
+    }) as typeof fetch;
+
+    const results = await search(['fintech internship Bangalore'], {
+      googleApiKey: 'key',
+      googleEngineId: 'cx',
+      fetchImpl,
+    });
+
+    expect(googleAttempts).toBe(2);
+    expect(results.some((r) => r.source === 'google')).toBe(true);
+  });
+
+  it('degrades to no HN results (not a thrown error) when HN keeps failing', async () => {
+    const fetchImpl = (async (input: string | URL) => {
+      const url = new URL(input.toString());
+      if (url.hostname === 'hn.algolia.com') throw new Error('ECONNRESET');
+      return notFoundResponse();
+    }) as typeof fetch;
+
+    const results = await search(['fintech internship Bangalore'], { fetchImpl });
+    expect(results.every((r) => r.source !== 'hn')).toBe(true);
+  });
 });
