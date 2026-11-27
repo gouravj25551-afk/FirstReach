@@ -22,9 +22,23 @@ policy:
   Search or the HN "Who is hiring" API, respects every site's `robots.txt`,
   and skips any page that looks like a login wall or CAPTCHA (`src/pipeline/read.ts`)
   — so sites like Glassdoor or AmbitionBox, which gate most content behind a
-  login, are not scraped either, by construction rather than by name. If you
-  find a site that slips through this and shouldn't be fetched, please
-  [report it](.github/ISSUE_TEMPLATE/bug_report.md).
+  login, are not scraped either, by construction rather than by name. The
+  same rules apply to the Phase 6 career page reader (one company's own
+  careers page, read only on request) — it respects `robots.txt`, refuses
+  hard-blocked domains, and stops with a clear message instead of guessing
+  when a page is client-rendered with nothing in the static HTML to read.
+  If you find a site that slips through this and shouldn't be fetched,
+  please [report it](.github/ISSUE_TEMPLATE/bug_report.md).
+- **Contact lookups only ever report what a provider itself found.** The
+  Hunter/Apollo contact finders (Phase 6) call those services' own APIs
+  with your own key — this tool never pattern-guesses an email address
+  (e.g. `firstname.lastname@domain`) itself, on this or any other page.
+  Each result records the provider, a confidence, and when it was fetched.
+- **The YC seed list is your own file, not a scrape.** `npm run
+load-yc-seed` only ever reads a CSV/JSON file you maintain locally — it
+  never fetches `ycombinator.com`. Because that list is inherently
+  partial, a company's absence from it is treated as unknown, never as
+  evidence the company isn't YC-backed.
 - **Human approval before every send.** Nothing is emailed until you approve
   a draft in the UI and then explicitly confirm the send (clicking **Confirm
   & send N** or answering "yes" in `npm run send`). Approving a draft only
@@ -63,7 +77,10 @@ policy:
 | Website HTTPS trust signal                                                    | Automatic                                                                                                  |
 | DPIIT/Startup India trust signal                                              | **Manual-link only** — no scrape-free public API exists; see "Data sources"                                |
 | Funding trust signal                                                          | Automatic only if you set a Google Search API key; otherwise skipped (not guessed)                         |
-| YC-directory trust signal                                                     | **Not supported yet** — see "Data sources"                                                                 |
+| YC-presence trust signal                                                      | Reads your own YC seed list (`npm run load-yc-seed`) — see "Data sources"                                  |
+| Contact lookup (Hunter, Apollo)                                               | **Manual trigger**, per company; each provider independently skipped if its key isn't set                  |
+| Career page reader                                                            | **Manual trigger** — you supply one company's careers URL; AI-extracted like any other page                |
+| YC seed list loading                                                          | **Manual** — `npm run load-yc-seed` against a file you maintain, never a live scrape                       |
 
 Two UI pages beyond the search page: `/approvals.html` (review, approve,
 send) and `/tracker.html` (per-company status + today's cap usage).
@@ -167,6 +184,9 @@ it has a usable default.
 | `TRUST_WEIGHTS_PATH`        | `./trust-weights.json`         | Optional                                                                           |
 | `GOOGLE_SEARCH_API_KEY`     | —                              | Optional — needed for the `search` stage and the funding trust signal              |
 | `GOOGLE_SEARCH_ENGINE_ID`   | —                              | Optional — same as above                                                           |
+| `HUNTER_API_KEY`            | —                              | Optional — only needed for the Hunter contact-finder check                         |
+| `APOLLO_API_KEY`            | —                              | Optional — only needed for the Apollo contact-finder check                         |
+| `YC_SEED_PATH`              | —                              | Optional — default path for `npm run load-yc-seed` when run with no argument       |
 | `GMAIL_CLIENT_ID`           | —                              | Only needed for `SEND_PROVIDER=gmail`                                              |
 | `GMAIL_CLIENT_SECRET`       | —                              | Only needed for `SEND_PROVIDER=gmail`                                              |
 | `GMAIL_REDIRECT_URI`        | —                              | Only needed for `SEND_PROVIDER=gmail`                                              |
@@ -242,12 +262,12 @@ page.
 Four signals are checked per company, each stored with its own status,
 detail, source URL (or a clear reason it has none), and timestamp:
 
-| Signal          | What it checks                                        | Automatic?                             |
-| --------------- | ----------------------------------------------------- | -------------------------------------- |
-| `website_https` | A HEAD fetch on `https://{domain}` — live, over HTTPS | Yes, always (respects `robots.txt`)    |
-| `dpiit`         | DPIIT/Startup India recognition                       | **No — manual link only**              |
-| `funding`       | A funding-related article, via Google Search          | Only if `GOOGLE_SEARCH_API_KEY` is set |
-| `yc_presence`   | Presence in the YC directory                          | Not yet supported                      |
+| Signal          | What it checks                                        | Automatic?                                                 |
+| --------------- | ----------------------------------------------------- | ---------------------------------------------------------- |
+| `website_https` | A HEAD fetch on `https://{domain}` — live, over HTTPS | Yes, always (respects `robots.txt`)                        |
+| `dpiit`         | DPIIT/Startup India recognition                       | **No — manual link only**                                  |
+| `funding`       | A funding-related article, via Google Search          | Only if `GOOGLE_SEARCH_API_KEY` is set                     |
+| `yc_presence`   | Presence in your own YC seed list                     | Only if you've loaded a seed list (`npm run load-yc-seed`) |
 
 ### Weighting
 
@@ -280,24 +300,77 @@ change.
 
 "Unknown" (`status: unknown`, or an overall score of `null`) means the tool
 genuinely could not determine the answer — robots.txt disallowed a fetch, a
-request failed, or (for YC) no adapter exists yet. It is never treated as
+request failed, no YC seed list has been loaded, or the company just isn't
+in the (necessarily partial) seed list you loaded. It is never treated as
 evidence against a company, and the UI never shows a bare number without the
 breakdown that produced it.
 
 ## Data sources
 
-| Source                                           | Status                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Google Programmable Search                       | Automatic — role search and the funding trust signal (needs `GOOGLE_SEARCH_API_KEY` / `GOOGLE_SEARCH_ENGINE_ID`)                                                                                                                                                                                                                                                                                                        |
-| HN "Who is hiring" (Algolia API)                 | Automatic — role search                                                                                                                                                                                                                                                                                                                                                                                                 |
-| Company website (HTTPS check)                    | Automatic, cached per domain per day                                                                                                                                                                                                                                                                                                                                                                                    |
-| DPIIT / Startup India                            | **Manual-link only.** There is no public, scrape-free API — only a search UI on startupindia.gov.in, which this tool will not scrape. Every company card shows an "Open DPIIT" link so you can check yourself                                                                                                                                                                                                           |
-| YC directory                                     | **Not ingested yet.** `ycombinator.com/companies` is a client-rendered app (Algolia-backed) with no company data in the static HTML — not a "fragile markup" problem, there's nothing in the HTTP response to parse. The `yc_companies` table and `yc` source value already exist so a real adapter can be plugged in later, but the table is empty today, so `yc_presence` always reports `unknown`, never `not_found` |
-| LinkedIn, Internshala, Naukri, Indeed, Wellfound | **Never scraped** — hard-blocked by domain; roles may still link to them as "apply via X", but this tool never fetches their pages                                                                                                                                                                                                                                                                                      |
+| Source                                           | Status                                                                                                                                                                                                                                                                                                                |
+| ------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Google Programmable Search                       | Automatic — role search and the funding trust signal (needs `GOOGLE_SEARCH_API_KEY` / `GOOGLE_SEARCH_ENGINE_ID`)                                                                                                                                                                                                      |
+| HN "Who is hiring" (Algolia API)                 | Automatic — role search                                                                                                                                                                                                                                                                                               |
+| Company website (HTTPS check)                    | Automatic, cached per domain per day                                                                                                                                                                                                                                                                                  |
+| DPIIT / Startup India                            | **Manual-link only.** There is no public, scrape-free API — only a search UI on startupindia.gov.in, which this tool will not scrape. Every company card shows an "Open DPIIT" link so you can check yourself                                                                                                         |
+| YC directory                                     | **No live adapter.** `ycombinator.com/companies` is a client-rendered app (Algolia-backed) with no company data in the static HTML — not a "fragile markup" problem, there's nothing in the HTTP response to parse. Instead, `yc_presence` reads a **user-maintained seed list** (see below) — `npm run load-yc-seed` |
+| Career page (one company)                        | **Manual, per company.** You supply the URL; robots.txt-respecting, same-day cached, stops instead of guessing on a client-rendered page — see "Career page reader" below                                                                                                                                             |
+| Contact finders (Hunter, Apollo)                 | **Manual, per company.** Each independently skipped (not an error) if its own key isn't set — see "Contact finders" below                                                                                                                                                                                             |
+| LinkedIn, Internshala, Naukri, Indeed, Wellfound | **Never scraped** — hard-blocked by domain; roles may still link to them as "apply via X", but this tool never fetches their pages                                                                                                                                                                                    |
 
 Every company card always shows three manual-check links — **Open DPIIT**,
 **Open website**, **Open funding search** — regardless of what the automated
 check found, so you can verify or double-check anything yourself.
+
+### Career page reader
+
+`POST /api/companies/:id/career-page` with `{ "url": "<careers page URL>" }`
+reads that one page (never automatic, never a crawl of the whole site) and
+runs it through the same AI `extract` → `verify` → store pipeline as the
+main search, so roles found this way get the same link-verification and
+de-duplication. It responds with a `status` instead of guessing when there's
+nothing safe to extract:
+
+| `status`            | Meaning                                                                                                                |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `ok`                | Roles extracted (could be zero if the AI found none on the page)                                                       |
+| `client_rendered`   | Under ~200 characters of static text — almost certainly a JS app with nothing server-rendered; check the page yourself |
+| `blocked_by_robots` | `robots.txt` disallows this path                                                                                       |
+| `blocked_domain`    | This is one of the hard-blocked domains (LinkedIn, Naukri, etc.)                                                       |
+| `login_or_captcha`  | The page looks like a login wall or CAPTCHA                                                                            |
+| `fetch_failed`      | Network error, non-2xx response, or not a valid URL                                                                    |
+
+### Contact finders
+
+`POST /api/companies/:id/contacts/check` calls both Hunter.io (domain
+search) and Apollo.io (people search, filtered to recruiting/HR/founder
+titles) for that company's domain, using **your own** `HUNTER_API_KEY` /
+`APOLLO_API_KEY` from `.env`. Either is independently skipped — not an
+error — if its key isn't set. Each result is stored with its `provider`,
+`status` (`found` / `not_found` / `unknown` / `skipped_no_key`), the
+`email` (only ever what the provider reported — this tool never invents
+one), a `confidence` (0–100, provider-reported, when available), and
+`fetchedAt`. `GET /api/companies/:id/contacts` reads whatever's already
+stored, with no network call.
+
+### YC seed list
+
+There's no scrape-free way to query YC's own directory (see "Data sources"
+above), so `yc_presence` instead reads a list **you** maintain:
+
+1. Copy `yc-seed.example.csv` to `yc-seed.csv` (git-ignored) and fill in
+   real companies you already know are on YC — `name`, `website`,
+   `yc_page_url`. A JSON array of `{ "name", "website", "ycPageUrl" }`
+   objects works too (`yc-seed.json`).
+2. Run `npm run load-yc-seed -- path/to/yc-seed.csv`, or set `YC_SEED_PATH`
+   in `.env` and run with no argument.
+3. Each entry is upserted (by domain — re-running the same file is safe)
+   into both the main companies table, tagged `source: 'yc-seed'`, and the
+   lookup `checkYcPresence()` reads.
+
+Because this list is whatever you chose to put in it, **absence from it is
+always `unknown`, never `not_found`** — it would be unfair to score a
+company down just because your personal list doesn't happen to include it.
 
 ## Design system
 
@@ -352,7 +425,8 @@ npm run dev           # start the server with auto-reload
 npm run build          # compile TypeScript to dist/
 npm start              # run the compiled build
 npm run send           # interactive send: lists what's approved and ready, asks before sending
-npm test               # run the test suite (vitest, 200+ tests, no real network calls)
+npm run load-yc-seed   # load yc-seed.csv/.json into the database (see "YC seed list")
+npm test               # run the test suite (vitest, 250+ tests, no real network calls)
 npm run test:watch     # same, in watch mode
 npm run lint           # eslint .
 npm run format         # prettier --write .
@@ -380,14 +454,25 @@ conventions, and the rule for adding new data sources.
 - Phase 4 — trust scores, `trust-weights.json`, and SQL-level filters
 - Phase 5 — open-source polish: license, security policy, issue/PR
   templates, documentation, and CI
+- UI polish pass: design tokens, light/dark themes, responsive layout,
+  toasts, and accessible focus/labels across all three pages
+
+**Done (v0.2):**
+
+- Phase 6 — contact finders (Hunter, Apollo), the career page reader, and
+  the user-maintained YC seed list (`yc_presence` now reads it instead of
+  always reporting `unknown`)
 
 **Planned:**
 
-- A real YC directory adapter (pending a scrape-free way to get the data —
-  see "Data sources" above)
+- A real, scrape-free YC directory adapter, if one ever exists (the seed
+  list is a deliberate stand-in, not a replacement — see "YC seed list"
+  above)
 - A real DPIIT/Startup India lookup, if a public API ever exists
-- Additional trust signals, following the checklist in
+- Additional trust signals and data sources, following the checklist in
   [`docs/ADDING_A_SOURCE.md`](docs/ADDING_A_SOURCE.md)
+- Phase 7 — reliability and quality (retry/backoff, a last-run log,
+  idempotent pipeline stages, `npm run doctor`)
 
 ## Contributing
 

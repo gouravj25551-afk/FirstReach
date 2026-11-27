@@ -1,6 +1,6 @@
 {
   "name": "niche-outreach",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Local tool to find companies hiring in a niche/location, draft cold emails with your own AI key, and send only what you approve.",
   "license": "MIT",
   "private": true,
