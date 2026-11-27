@@ -5,8 +5,9 @@ role with its apply link, drafts a short cold email with an AI model you
 provide, and sends it only after you explicitly approve it.
 
 > **Status:** v0.1 complete — Phase 1 (plan/search/read/extract/verify/store + the search
-> page), Phase 2 (drafting + the approval queue), and Phase 3 (sending, the daily cap,
-> follow-ups, reply detection, and the tracker page) are all done.
+> page), Phase 2 (drafting + the approval queue), Phase 3 (sending, the daily cap,
+> follow-ups, reply detection, and the tracker page), and Phase 4 (trust scores and
+> SQL-level filters) are all done.
 
 ## Why
 
@@ -231,6 +232,86 @@ waiting a real week).
 `/tracker.html` shows one row per company — status, recipient, sent/replied dates, whether a
 follow-up exists, and today's cap usage — with **Mark replied** / **Mark opted out** buttons
 right there.
+
+## Trust scores and filters (Phase 4)
+
+### How a trust score is calculated
+
+For each company, four signals are checked and stored separately (each with its own source URL
+or a clear reason it couldn't be checked, and when it was last checked):
+
+| Signal          | What it checks                                        | Automatic?                             |
+| --------------- | ----------------------------------------------------- | -------------------------------------- |
+| `website_https` | A HEAD fetch on `https://{domain}` — live, over HTTPS | Yes, always (respects `robots.txt`)    |
+| `dpiit`         | DPIIT/Startup India recognition                       | **No — manual link only** (see below)  |
+| `funding`       | A funding-related article, via Google Search          | Only if `GOOGLE_SEARCH_API_KEY` is set |
+| `yc_presence`   | Presence in the YC directory                          | Not yet — see "YC directory" below     |
+
+A score of 0-100 is a weighted percentage of only the signals that were actually resolved to
+found/not_found. Signals that are `unknown`, `skipped_no_key`, or `manual_check` are **excluded
+from the calculation entirely** — not counted as zero — so a company the tool simply couldn't
+check anything else for isn't penalized for it. If nothing was checkable at all, the score is
+`null` ("unknown"), never a bare low number. The UI never shows a score without the breakdown
+that produced it.
+
+### Changing the weighting
+
+Edit `trust-weights.json` at the repo root directly — no rebuild needed, it's read fresh on
+every request (path configurable via `TRUST_WEIGHTS_PATH`):
+
+```json
+{
+  "website_https": 20,
+  "dpiit": 20,
+  "funding": 30,
+  "yc_presence": 30
+}
+```
+
+`dpiit`'s weight currently has no effect — that signal is always `manual_check` (see below), so
+it never contributes to the score either way. It's left in the file so a future, real DPIIT
+integration can just start using it without a config change.
+
+### Which sources are automatic vs. manual-link-only
+
+- **Website HTTPS** — fully automatic, cached per domain per day (`fetch_cache` table) so a
+  recheck today doesn't refetch it.
+- **DPIIT** — **always manual**. There is no public, scrape-free API to check DPIIT/Startup
+  India recognition — only a search UI on startupindia.gov.in, which this tool will not scrape.
+  The company card always shows an "Open DPIIT" link so you can check yourself.
+- **Funding** — automatic only if you've set `GOOGLE_SEARCH_API_KEY` /
+  `GOOGLE_SEARCH_ENGINE_ID` in `.env` (the same key the search pipeline uses). Without it, the
+  signal is `skipped_no_key` and says so — it never silently fails or calls out without your
+  key. Cached per company per day. The card's "Open funding search" link works either way: the
+  found article if there is one, otherwise a plain search link.
+- **YC directory** — not automatic yet. `ycombinator.com/companies` was investigated and found
+  to be a client-rendered app (Algolia-backed) with zero company data in the static HTML — not
+  a "fragile markup" problem, there's simply nothing in the HTTP response to parse. Building a
+  scraper against it would either find nothing or require extracting an undocumented API key
+  from their JS bundle, which isn't in the spirit of "don't scrape". Per direction, this
+  adapter is deferred: the `yc_companies` table exists and `yc` is a valid `source` value
+  everywhere, ready to plug a real source into later, but it's empty for now — so `yc_presence`
+  always reports `unknown`, never `not_found` (missing data isn't evidence against a company).
+
+Trust checks are **never automatic** — viewing a company card only reads what's already stored;
+actually running the checks (a real fetch, a real search API call) only happens when you click
+**Check trust signals**.
+
+### Manual check links
+
+Every company card always shows three links — **Open DPIIT**, **Open website**, **Open funding
+search** — regardless of what the automated check found, so you can verify anything the tool
+couldn't (or disagree with what it did find). They're there even before you've ever run a check.
+
+### Browsing and filtering
+
+The search page's **Browse stored companies** section lists everything ever stored across all
+runs (not just your last search), filterable by hiring status (the existing `verified` column),
+trust score range, source (`google` / `hn` / `yc`), location, and whether a draft already
+exists for the role. Every filter is a SQL `WHERE` clause (`src/pipeline/roles-query.ts`,
+`GET /api/roles?...`) — never fetched-then-filtered in the browser. A trust range filter
+naturally excludes companies with an unknown (`NULL`) score, since you can't place "unknown"
+inside a numeric range.
 
 ## Tech stack
 
