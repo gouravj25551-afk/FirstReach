@@ -156,6 +156,64 @@
       <tbody></tbody>
     </table>
 
+    <hr style="margin: 2rem 0" />
+
+    <h2>Browse stored companies</h2>
+    <p class="muted">
+      Everything ever stored across all runs, filtered in SQL — not a view of just the search above.
+    </p>
+    <form id="filter-form" style="display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: end">
+      <label
+        >Hiring status
+        <select id="filter-hiringStatus">
+          <option value="">Any</option>
+          <option value="verified">Verified</option>
+          <option value="unverified">Unverified</option>
+        </select>
+      </label>
+      <label
+        >Source
+        <select id="filter-source">
+          <option value="">Any</option>
+          <option value="google">Google</option>
+          <option value="hn">HN</option>
+          <option value="yc">YC</option>
+        </select>
+      </label>
+      <label
+        >Trust min <input id="filter-trustMin" type="number" min="0" max="100" style="width: 4rem"
+      /></label>
+      <label
+        >Trust max <input id="filter-trustMax" type="number" min="0" max="100" style="width: 4rem"
+      /></label>
+      <label>Location <input id="filter-location" type="text" style="width: 10rem" /></label>
+      <label
+        >Has draft
+        <select id="filter-hasDraft">
+          <option value="">Any</option>
+          <option value="true">Yes</option>
+          <option value="false">No</option>
+        </select>
+      </label>
+      <button type="submit">Apply filters</button>
+    </form>
+
+    <div id="filter-error" class="error"></div>
+    <table id="filtered-results">
+      <thead>
+        <tr>
+          <th>Company</th>
+          <th>Role</th>
+          <th>Location</th>
+          <th>Source</th>
+          <th>Apply</th>
+          <th>Has draft</th>
+          <th>Trust</th>
+        </tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+
     <script src="/app.js"></script>
   </body>
 </html>

@@ -272,3 +272,60 @@ function signalLabel(signalType) {
     }[signalType] ?? signalType
   );
 }
+
+// --- Browse & filter stored companies/roles — every filter is applied in
+// SQL via GET /api/roles, not fetched-then-filtered here. ---
+
+const filterForm = document.getElementById('filter-form');
+const filterErrorEl = document.getElementById('filter-error');
+const filteredTable = document.getElementById('filtered-results');
+const filteredTbody = filteredTable.querySelector('tbody');
+
+filterForm.addEventListener('submit', (event) => {
+  event.preventDefault();
+  loadFilteredRoles();
+});
+
+async function loadFilteredRoles() {
+  filterErrorEl.textContent = '';
+  const params = new URLSearchParams();
+  const hiringStatus = document.getElementById('filter-hiringStatus').value;
+  const source = document.getElementById('filter-source').value;
+  const trustMin = document.getElementById('filter-trustMin').value;
+  const trustMax = document.getElementById('filter-trustMax').value;
+  const location = document.getElementById('filter-location').value.trim();
+  const hasDraft = document.getElementById('filter-hasDraft').value;
+
+  if (hiringStatus) params.set('hiringStatus', hiringStatus);
+  if (source) params.set('source', source);
+  if (trustMin) params.set('trustMin', trustMin);
+  if (trustMax) params.set('trustMax', trustMax);
+  if (location) params.set('location', location);
+  if (hasDraft) params.set('hasDraft', hasDraft);
+
+  try {
+    const response = await fetch(`/api/roles?${params.toString()}`);
+    const roles = await response.json();
+    if (!response.ok) throw new Error(roles.error ?? `Request failed (${response.status})`);
+    filteredTbody.replaceChildren();
+    for (const role of roles) {
+      filteredTbody.appendChild(buildFilteredRow(role));
+    }
+  } catch (error) {
+    filterErrorEl.textContent = error.message;
+  }
+}
+
+function buildFilteredRow(role) {
+  const row = document.createElement('tr');
+  row.appendChild(textCell(role.companyName));
+  row.appendChild(textCell(role.title));
+  row.appendChild(textCell(role.location ?? '—'));
+  row.appendChild(textCell(role.source ?? '—'));
+  row.appendChild(linkCell(role.applyUrl, 'Apply'));
+  row.appendChild(textCell(role.hasDraft ? 'Yes' : 'No'));
+  row.appendChild(trustCell(role));
+  return row;
+}
+
+loadFilteredRoles();

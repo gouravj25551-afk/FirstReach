@@ -492,4 +492,37 @@ describe('createServer', () => {
     // here would be a real network call. That path is covered at the unit
     // level instead, with an injected fetchImpl: tests/trust/company-trust.test.ts.
   });
+
+  describe('/api/roles', () => {
+    it('returns stored roles, filterable by hiring status and location in SQL', async () => {
+      const deps = testDeps();
+      seedRole(deps.db); // Acme Fintech, verified, Bangalore
+      const baseUrl = await listen(deps);
+
+      const all = await fetch(`${baseUrl}/api/roles`).then((r) => r.json());
+      expect(all).toHaveLength(1);
+
+      const verified = await fetch(`${baseUrl}/api/roles?hiringStatus=verified`).then((r) =>
+        r.json(),
+      );
+      expect(verified).toHaveLength(1);
+
+      const unverified = await fetch(`${baseUrl}/api/roles?hiringStatus=unverified`).then((r) =>
+        r.json(),
+      );
+      expect(unverified).toEqual([]);
+
+      const wrongLocation = await fetch(`${baseUrl}/api/roles?location=Mumbai`).then((r) =>
+        r.json(),
+      );
+      expect(wrongLocation).toEqual([]);
+    });
+
+    it('rejects an invalid query parameter', async () => {
+      const deps = testDeps();
+      const baseUrl = await listen(deps);
+      const response = await fetch(`${baseUrl}/api/roles?trustMin=not-a-number`);
+      expect(response.status).toBe(400);
+    });
+  });
 });

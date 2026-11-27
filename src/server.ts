@@ -23,6 +23,7 @@ import {
 } from './pipeline/drafts.js';
 import { addOptOut, listOptOuts } from './pipeline/opt-outs.js';
 import { runFollowUpCheck } from './pipeline/follow-up-job.js';
+import { listFilteredRoles } from './pipeline/roles-query.js';
 import { buildTrackerData } from './pipeline/tracker.js';
 import { createSendProvider } from './send/provider-factory.js';
 import { checkGmailReplies, checkSmtpRepliesStub } from './send/reply-detection.js';
@@ -64,6 +65,18 @@ const EditDraftRequestSchema = z.object({
 
 const DraftIdParamSchema = z.coerce.number().int().positive();
 const CompanyIdParamSchema = z.coerce.number().int().positive();
+
+const RoleFiltersQuerySchema = z.object({
+  hiringStatus: z.enum(['verified', 'unverified']).optional(),
+  trustMin: z.coerce.number().int().min(0).max(100).optional(),
+  trustMax: z.coerce.number().int().min(0).max(100).optional(),
+  source: z.enum(['google', 'hn', 'yc']).optional(),
+  location: z.string().trim().min(1).optional(),
+  hasDraft: z
+    .enum(['true', 'false'])
+    .transform((v) => v === 'true')
+    .optional(),
+});
 
 const SetRecipientRequestSchema = z.object({
   recipientEmail: z.string().trim().min(1),
@@ -435,6 +448,17 @@ export function createServer(deps: ServerDeps): Express {
     } catch (error) {
       res.status(500).json({ error: (error as Error).message });
     }
+  });
+
+  // Every filter here is applied in SQL (see roles-query.ts), never by
+  // fetching everything and filtering in the browser.
+  app.get('/api/roles', (req, res) => {
+    const parsedQuery = RoleFiltersQuerySchema.safeParse(req.query);
+    if (!parsedQuery.success) {
+      res.status(400).json({ error: parsedQuery.error.message });
+      return;
+    }
+    res.json(listFilteredRoles(deps.db, parsedQuery.data));
   });
 
   return app;
