@@ -2,139 +2,127 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>niche-outreach — approval queue</title>
+    <link rel="stylesheet" href="/ui.css" />
+    <script src="/theme.js"></script>
     <style>
-      body {
-        font-family: system-ui, sans-serif;
-        max-width: 860px;
-        margin: 2rem auto;
-        padding: 0 1rem;
-        color: #1a1a1a;
-      }
-      a.back {
-        font-size: 0.9rem;
-      }
-      .muted {
-        color: #666;
-        font-size: 0.9rem;
-      }
       .draft-card {
-        border: 1px solid #ddd;
-        border-radius: 6px;
-        padding: 1rem;
-        margin-top: 1rem;
+        border: 1px solid var(--color-border);
+        border-radius: var(--radius-lg);
+        padding: var(--space-4);
+        margin-top: var(--space-4);
+        background: var(--color-bg-subtle);
       }
       .draft-card header {
         display: flex;
         justify-content: space-between;
         align-items: baseline;
-        gap: 0.5rem;
+        gap: var(--space-2);
         flex-wrap: wrap;
       }
       .status {
         display: inline-block;
-        font-size: 0.75rem;
+        font-size: var(--text-xs);
         padding: 0.15rem 0.5rem;
-        border-radius: 999px;
+        border-radius: var(--radius-full);
         text-transform: uppercase;
         letter-spacing: 0.02em;
+        background: var(--color-neutral-bg);
+        color: var(--color-neutral-text);
       }
       .status-draft {
-        background: #eef;
-        color: #224;
+        background: var(--color-info-bg);
+        color: var(--color-info-text);
       }
       .status-approved {
-        background: #e6f7e6;
-        color: #1a5c1a;
+        background: var(--color-success-bg);
+        color: var(--color-success-text);
       }
       .status-rejected {
-        background: #fde8e8;
-        color: #7a1a1a;
-      }
-      .status-sent {
-        background: #eee;
-        color: #444;
+        background: var(--color-danger-bg);
+        color: var(--color-danger-badge-text);
       }
       .subject {
         font-weight: 600;
-        margin: 0.5rem 0 0.25rem;
-      }
-      textarea {
-        width: 100%;
-        min-height: 7rem;
-        font-family: inherit;
-        font-size: 0.95rem;
+        margin: var(--space-2) 0 var(--space-1);
       }
       .links {
-        font-size: 0.85rem;
-        margin-top: 0.5rem;
+        font-size: var(--text-sm);
+        margin-top: var(--space-2);
       }
       .links a {
-        margin-right: 1rem;
+        margin-right: var(--space-4);
       }
       .actions {
-        margin-top: 0.75rem;
+        margin-top: var(--space-3);
         display: flex;
-        gap: 0.5rem;
+        gap: var(--space-2);
         flex-wrap: wrap;
       }
-      button {
-        padding: 0.4rem 0.8rem;
-        cursor: pointer;
-      }
       .error {
-        color: #b00020;
-        font-size: 0.85rem;
-        margin-top: 0.5rem;
+        color: var(--color-danger);
+        font-size: var(--text-sm);
+        margin-top: var(--space-2);
       }
       #send-batch {
-        border: 1px solid #ccc;
-        border-radius: 6px;
-        padding: 1rem;
-        margin-top: 1.5rem;
-        background: #fafafa;
+        margin-top: var(--space-5);
       }
       .send-item {
-        border-top: 1px solid #e5e5e5;
-        padding: 0.5rem 0;
-        font-size: 0.9rem;
+        border-top: 1px solid var(--color-border);
+        padding: var(--space-2) 0;
+        font-size: var(--text-sm);
       }
       .send-item.blocked {
-        color: #888;
+        color: var(--color-text-muted);
       }
       .send-item pre {
         white-space: pre-wrap;
         font-family: inherit;
-        font-size: 0.85rem;
-        background: #fff;
-        border: 1px solid #eee;
-        padding: 0.5rem;
-        margin: 0.25rem 0;
+        font-size: var(--text-sm);
+        background: var(--color-bg);
+        border: 1px solid var(--color-border);
+        border-radius: var(--radius-sm);
+        padding: var(--space-2);
+        margin: var(--space-1) 0;
       }
     </style>
   </head>
   <body>
-    <a class="back" href="/">&larr; back to search</a>
-    <a class="back" href="/tracker.html">Tracker &rarr;</a>
-    <h1>Approval queue</h1>
-    <p class="muted">
-      Nothing here is ever sent automatically. Review each draft against its source link, then edit,
-      approve, reject, or regenerate.
-    </p>
+    <header class="topbar">
+      <div class="topbar-inner">
+        <a class="topbar-brand" href="/">niche-outreach</a>
+        <nav class="topbar-nav" aria-label="Primary">
+          <a href="/">Search</a>
+          <a href="/approvals.html" aria-current="page">Approvals</a>
+          <a href="/tracker.html">Tracker</a>
+        </nav>
+        <button id="theme-toggle" class="theme-toggle" type="button">🌙 Dark</button>
+      </div>
+    </header>
 
-    <section id="send-batch">
-      <h2>Send approved drafts</h2>
+    <main>
+      <h1>Approval queue</h1>
       <p class="muted">
-        Nothing goes out until you review exactly what will be sent and confirm — the same is true
-        of <code>npm run send</code> in the terminal.
+        Nothing here is ever sent automatically. Review each draft against its source link, then
+        edit, approve, reject, or regenerate.
       </p>
-      <button id="preview-send-btn">Preview send batch</button>
-      <div id="send-cap" class="muted"></div>
-      <div id="send-preview-list"></div>
-      <div id="send-results"></div>
-    </section>
 
-    <div id="drafts"></div>
+      <section id="send-batch" class="card">
+        <h2>Send approved drafts</h2>
+        <p class="muted">
+          Nothing goes out until you review exactly what will be sent and confirm — the same is true
+          of <code>npm run send</code> in the terminal.
+        </p>
+        <button id="preview-send-btn">Preview send batch</button>
+        <div id="send-cap" class="muted"></div>
+        <div id="send-preview-list"></div>
+        <div id="send-results"></div>
+      </section>
+
+      <div id="drafts"></div>
+    </main>
+
     <script src="/approvals.js"></script>
   </body>
 </html>

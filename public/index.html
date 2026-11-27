@@ -2,217 +2,205 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>niche-outreach</title>
+    <link rel="stylesheet" href="/ui.css" />
+    <script src="/theme.js"></script>
     <style>
-      body {
-        font-family: system-ui, sans-serif;
-        max-width: 860px;
-        margin: 2rem auto;
-        padding: 0 1rem;
-        color: #1a1a1a;
-      }
-      form {
+      .search-form {
         display: flex;
-        gap: 0.5rem;
+        gap: var(--space-2);
         flex-wrap: wrap;
+        align-items: end;
       }
-      input {
+      .search-form .field {
         flex: 1;
         min-width: 180px;
-        padding: 0.5rem;
-        font-size: 1rem;
-      }
-      button {
-        padding: 0.5rem 1rem;
-        font-size: 1rem;
-        cursor: pointer;
-      }
-      table {
-        width: 100%;
-        border-collapse: collapse;
-        margin-top: 1.5rem;
-      }
-      th,
-      td {
-        text-align: left;
-        padding: 0.5rem;
-        border-bottom: 1px solid #ddd;
-        vertical-align: top;
-      }
-      .muted {
-        color: #666;
-        font-size: 0.9rem;
-      }
-      .tag {
-        display: inline-block;
-        font-size: 0.75rem;
-        padding: 0.1rem 0.4rem;
-        border-radius: 3px;
-        background: #eee;
-        margin-left: 0.3rem;
-      }
-      #status {
-        margin-top: 1rem;
-      }
-      #error {
-        color: #b00020;
+        margin-bottom: 0;
       }
       .trust-row td {
-        border-bottom: 1px solid #ddd;
+        border-bottom: 1px solid var(--color-border);
         padding: 0;
       }
       .company-card {
-        background: #fafafa;
-        border: 1px solid #ddd;
-        border-radius: 6px;
-        padding: 0.75rem 1rem;
-        margin: 0.5rem 0;
-        font-size: 0.9rem;
+        background: var(--color-bg-subtle);
+        border: 1px solid var(--color-border);
+        border-radius: var(--radius-md);
+        padding: var(--space-3) var(--space-4);
+        margin: var(--space-2) 0;
+        font-size: var(--text-sm);
       }
       .company-card header {
         display: flex;
         justify-content: space-between;
         align-items: baseline;
-        gap: 0.5rem;
+        gap: var(--space-2);
       }
       .trust-score {
         font-weight: 600;
       }
-      .trust-score.unknown {
-        color: #666;
-        font-weight: normal;
-      }
       .trust-breakdown {
         list-style: none;
         padding: 0;
-        margin: 0.5rem 0;
+        margin: var(--space-2) 0;
       }
       .trust-breakdown li {
-        padding: 0.2rem 0;
-        border-top: 1px solid #eee;
-      }
-      .signal-status {
-        display: inline-block;
-        font-size: 0.7rem;
-        padding: 0.05rem 0.4rem;
-        border-radius: 999px;
-        margin-right: 0.4rem;
-        text-transform: uppercase;
-      }
-      .signal-status-found {
-        background: #e6f7e6;
-        color: #1a5c1a;
-      }
-      .signal-status-not_found {
-        background: #fde8e8;
-        color: #7a1a1a;
-      }
-      .signal-status-unknown,
-      .signal-status-skipped_no_key,
-      .signal-status-manual_check {
-        background: #eee;
-        color: #555;
+        padding: var(--space-1) 0;
+        border-top: 1px solid var(--color-border);
       }
       .company-card .actions {
-        margin-top: 0.5rem;
+        margin-top: var(--space-2);
         display: flex;
-        gap: 0.5rem;
+        gap: var(--space-2);
         flex-wrap: wrap;
+      }
+      .tag {
+        display: inline-block;
+        font-size: var(--text-xs);
+        padding: 0.1rem 0.4rem;
+        border-radius: var(--radius-sm);
+        background: var(--color-bg-muted);
+        margin-left: var(--space-2);
+      }
+      #error {
+        color: var(--color-danger);
+      }
+      .filters {
+        margin-top: var(--space-5);
+      }
+      #filter-form {
+        display: flex;
+        gap: var(--space-3);
+        flex-wrap: wrap;
+        align-items: end;
+        margin-top: var(--space-3);
+      }
+      #filter-form .field {
+        margin-bottom: 0;
+      }
+      #filter-form .field.narrow input {
+        width: 5rem;
       }
     </style>
   </head>
   <body>
-    <h1>niche-outreach</h1>
-    <p>
-      <a href="/approvals.html">Go to approval queue &rarr;</a> &middot;
-      <a href="/tracker.html">Tracker &rarr;</a>
-    </p>
-    <p class="muted">
-      Enter a niche and a location. The tool plans search queries, searches, reads candidate pages,
-      extracts roles, verifies apply links, and stores results below — nothing is ever emailed
-      without separate, explicit approval.
-    </p>
+    <header class="topbar">
+      <div class="topbar-inner">
+        <a class="topbar-brand" href="/">niche-outreach</a>
+        <nav class="topbar-nav" aria-label="Primary">
+          <a href="/" aria-current="page">Search</a>
+          <a href="/approvals.html">Approvals</a>
+          <a href="/tracker.html">Tracker</a>
+        </nav>
+        <button id="theme-toggle" class="theme-toggle" type="button">🌙 Dark</button>
+      </div>
+    </header>
 
-    <form id="search-form">
-      <input id="niche" type="text" placeholder="e.g. fintech internships" required />
-      <input id="location" type="text" placeholder="e.g. Bangalore" required />
-      <button type="submit">Search</button>
-    </form>
+    <main>
+      <h1>Find companies hiring in your niche</h1>
+      <p class="muted">
+        Enter a niche and a location. The tool plans search queries, searches, reads candidate
+        pages, extracts roles, verifies apply links, and stores results below — nothing is ever
+        emailed without separate, explicit approval.
+      </p>
 
-    <div id="status"></div>
-    <div id="error"></div>
-    <table id="results" hidden>
-      <thead>
-        <tr>
-          <th>Company</th>
-          <th>Role</th>
-          <th>Location</th>
-          <th>Apply</th>
-          <th>Source</th>
-          <th>Draft</th>
-          <th>Trust</th>
-        </tr>
-      </thead>
-      <tbody></tbody>
-    </table>
+      <form id="search-form" class="search-form">
+        <div class="field">
+          <label for="niche">Niche</label>
+          <input id="niche" type="text" placeholder="e.g. fintech internships" required />
+        </div>
+        <div class="field">
+          <label for="location">Location</label>
+          <input id="location" type="text" placeholder="e.g. Bangalore" required />
+        </div>
+        <button type="submit" class="btn-primary">Search</button>
+      </form>
 
-    <hr style="margin: 2rem 0" />
+      <div id="status" role="status" aria-live="polite"></div>
+      <div id="error" role="alert"></div>
+      <table id="results" hidden>
+        <thead>
+          <tr>
+            <th>Company</th>
+            <th>Role</th>
+            <th>Location</th>
+            <th>Apply</th>
+            <th>Source</th>
+            <th>Draft</th>
+            <th>Trust</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
 
-    <h2>Browse stored companies</h2>
-    <p class="muted">
-      Everything ever stored across all runs, filtered in SQL — not a view of just the search above.
-    </p>
-    <form id="filter-form" style="display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: end">
-      <label
-        >Hiring status
-        <select id="filter-hiringStatus">
-          <option value="">Any</option>
-          <option value="verified">Verified</option>
-          <option value="unverified">Unverified</option>
-        </select>
-      </label>
-      <label
-        >Source
-        <select id="filter-source">
-          <option value="">Any</option>
-          <option value="google">Google</option>
-          <option value="hn">HN</option>
-          <option value="yc">YC</option>
-        </select>
-      </label>
-      <label
-        >Trust min <input id="filter-trustMin" type="number" min="0" max="100" style="width: 4rem"
-      /></label>
-      <label
-        >Trust max <input id="filter-trustMax" type="number" min="0" max="100" style="width: 4rem"
-      /></label>
-      <label>Location <input id="filter-location" type="text" style="width: 10rem" /></label>
-      <label
-        >Has draft
-        <select id="filter-hasDraft">
-          <option value="">Any</option>
-          <option value="true">Yes</option>
-          <option value="false">No</option>
-        </select>
-      </label>
-      <button type="submit">Apply filters</button>
-    </form>
+      <hr />
 
-    <div id="filter-error" class="error"></div>
-    <table id="filtered-results">
-      <thead>
-        <tr>
-          <th>Company</th>
-          <th>Role</th>
-          <th>Location</th>
-          <th>Source</th>
-          <th>Apply</th>
-          <th>Has draft</th>
-          <th>Trust</th>
-        </tr>
-      </thead>
-      <tbody></tbody>
-    </table>
+      <section class="filters">
+        <h2>Browse stored companies &amp; filters</h2>
+        <p class="muted">
+          Everything ever stored across all runs, filtered in SQL — not a view of just the search
+          above.
+        </p>
+        <form id="filter-form">
+          <div class="field">
+            <label for="filter-hiringStatus">Hiring status</label>
+            <select id="filter-hiringStatus">
+              <option value="">Any</option>
+              <option value="verified">Verified</option>
+              <option value="unverified">Unverified</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="filter-source">Source</label>
+            <select id="filter-source">
+              <option value="">Any</option>
+              <option value="google">Google</option>
+              <option value="hn">HN</option>
+              <option value="yc">YC</option>
+            </select>
+          </div>
+          <div class="field narrow">
+            <label for="filter-trustMin">Trust min</label>
+            <input id="filter-trustMin" type="number" min="0" max="100" />
+          </div>
+          <div class="field narrow">
+            <label for="filter-trustMax">Trust max</label>
+            <input id="filter-trustMax" type="number" min="0" max="100" />
+          </div>
+          <div class="field">
+            <label for="filter-location">Location</label>
+            <input id="filter-location" type="text" />
+          </div>
+          <div class="field">
+            <label for="filter-hasDraft">Has draft</label>
+            <select id="filter-hasDraft">
+              <option value="">Any</option>
+              <option value="true">Yes</option>
+              <option value="false">No</option>
+            </select>
+          </div>
+          <button type="submit">Apply filters</button>
+        </form>
+
+        <div id="filter-error" class="error" role="alert"></div>
+        <div class="table-wrap">
+          <table id="filtered-results">
+            <thead>
+              <tr>
+                <th>Company</th>
+                <th>Role</th>
+                <th>Location</th>
+                <th>Source</th>
+                <th>Apply</th>
+                <th>Has draft</th>
+                <th>Trust</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </section>
+    </main>
 
     <script src="/app.js"></script>
   </body>
