@@ -1,0 +1,10 @@
+{
+  "people": [
+    {
+      "name": "Sam Example",
+      "title": "Founder",
+      "email": null,
+      "email_status": "unavailable"
+    }
+  ]
+}

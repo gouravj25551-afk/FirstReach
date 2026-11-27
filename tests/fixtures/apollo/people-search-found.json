@@ -1,0 +1,10 @@
+{
+  "people": [
+    {
+      "name": "Jordan Example",
+      "title": "Talent Acquisition Lead",
+      "email": "jordan@demo-ledger.test",
+      "email_status": "verified"
+    }
+  ]
+}

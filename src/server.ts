@@ -30,6 +30,7 @@ import { checkGmailReplies, checkSmtpRepliesStub } from './send/reply-detection.
 import { buildSendPreview, sendApprovedDrafts } from './send/send-service.js';
 import { getCompanyTrust, refreshCompanyTrust } from './trust/company-trust.js';
 import { loadWeights } from './trust/score.js';
+import { findAllContacts, getStoredContacts } from './contacts/store.js';
 
 function logStageUsage(label: string, stage: string, usage: CompletionUsage): void {
   const cost = usage.costUsd === null ? 'unknown' : `$${usage.costUsd.toFixed(4)}`;
@@ -445,6 +446,43 @@ export function createServer(deps: ServerDeps): Express {
       const weights = await loadWeights(deps.env.TRUST_WEIGHTS_PATH);
       const trust = await refreshCompanyTrust(deps.db, deps.env, company, weights);
       res.json({ company: getCompany(deps.db, id.data), trust });
+    } catch (error) {
+      res.status(500).json({ error: (error as Error).message });
+    }
+  });
+
+  // Reads whatever contacts are already stored — no network calls.
+  app.get('/api/companies/:id/contacts', (req, res) => {
+    const id = CompanyIdParamSchema.safeParse(req.params.id);
+    if (!id.success) {
+      res.status(400).json({ error: 'Invalid company id' });
+      return;
+    }
+    const company = getCompany(deps.db, id.data);
+    if (!company) {
+      res.status(404).json({ error: `No company with id ${id.data}` });
+      return;
+    }
+    res.json({ company, contacts: getStoredContacts(deps.db, id.data) });
+  });
+
+  // Actually calls Hunter/Apollo — only ever triggered by this explicit
+  // request, never automatically. Each provider is independently skipped
+  // (not an error) if its own key isn't set.
+  app.post('/api/companies/:id/contacts/check', async (req, res) => {
+    const id = CompanyIdParamSchema.safeParse(req.params.id);
+    if (!id.success) {
+      res.status(400).json({ error: 'Invalid company id' });
+      return;
+    }
+    const company = getCompany(deps.db, id.data);
+    if (!company) {
+      res.status(404).json({ error: `No company with id ${id.data}` });
+      return;
+    }
+    try {
+      const contacts = await findAllContacts(deps.db, deps.env, company);
+      res.json({ company, contacts });
     } catch (error) {
       res.status(500).json({ error: (error as Error).message });
     }

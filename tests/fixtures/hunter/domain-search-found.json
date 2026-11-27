@@ -1,0 +1,17 @@
+{
+  "data": {
+    "domain": "example-fintech-labs.test",
+    "emails": [
+      {
+        "value": "jane.doe@example-fintech-labs.test",
+        "type": "personal",
+        "confidence": 82
+      },
+      {
+        "value": "info@example-fintech-labs.test",
+        "type": "generic",
+        "confidence": 97
+      }
+    ]
+  }
+}

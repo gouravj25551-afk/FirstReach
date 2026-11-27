@@ -84,6 +84,21 @@ function migrate(db: Db): void {
       value TEXT NOT NULL,
       cached_at TEXT NOT NULL
     );
+
+    -- One current row per (company, provider) — re-checking overwrites,
+    -- same convention as trust_signals. email is never guessed by this
+    -- tool, only ever what the provider itself reported.
+    CREATE TABLE IF NOT EXISTS contacts (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      company_id INTEGER NOT NULL REFERENCES companies(id),
+      provider TEXT NOT NULL,
+      status TEXT NOT NULL CHECK(status IN ('found', 'not_found', 'unknown', 'skipped_no_key')),
+      email TEXT,
+      confidence INTEGER,
+      detail TEXT NOT NULL,
+      fetched_at TEXT NOT NULL,
+      UNIQUE(company_id, provider)
+    );
   `);
 
   ensureColumn(db, 'drafts', 'recipient_email', 'TEXT');

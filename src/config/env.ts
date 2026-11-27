@@ -45,6 +45,13 @@ const envSchema = z.object({
   GOOGLE_SEARCH_API_KEY: optionalString(),
   GOOGLE_SEARCH_ENGINE_ID: optionalString(),
 
+  // --- Contact finders (Phase 6) ---
+  HUNTER_API_KEY: optionalString(),
+  APOLLO_API_KEY: optionalString(),
+
+  // --- YC seed list (Phase 6) ---
+  YC_SEED_PATH: optionalString(),
+
   GMAIL_CLIENT_ID: optionalString(),
   GMAIL_CLIENT_SECRET: optionalString(),
   GMAIL_REDIRECT_URI: optionalString(),
