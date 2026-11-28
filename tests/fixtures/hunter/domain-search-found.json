@@ -5,7 +5,10 @@
       {
         "value": "jane.doe@example-fintech-labs.test",
         "type": "personal",
-        "confidence": 82
+        "confidence": 82,
+        "first_name": "Jane",
+        "last_name": "Doe",
+        "position": "Recruiter"
       },
       {
         "value": "info@example-fintech-labs.test",

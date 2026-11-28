@@ -18,6 +18,8 @@ describe('findContactApollo', () => {
     expect(result.status).toBe('found');
     expect(result.email).toBe('jordan@demo-ledger.test');
     expect(result.confidence).toBe(95);
+    expect(result.name).toBe('Jordan Example');
+    expect(result.title).toBe('Talent Acquisition Lead');
   });
 
   it('reports unknown (never guesses) when Apollo matches someone but locks the email', async () => {

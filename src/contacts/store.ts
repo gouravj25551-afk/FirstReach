@@ -38,11 +38,11 @@ export async function findAllContacts(
 
 export function storeContacts(db: Db, companyId: number, results: ContactResult[]): void {
   const upsert = db.prepare(`
-    INSERT INTO contacts (company_id, provider, status, email, confidence, detail, fetched_at)
-    VALUES (@companyId, @provider, @status, @email, @confidence, @detail, @fetchedAt)
+    INSERT INTO contacts (company_id, provider, status, email, name, title, confidence, detail, fetched_at)
+    VALUES (@companyId, @provider, @status, @email, @name, @title, @confidence, @detail, @fetchedAt)
     ON CONFLICT(company_id, provider) DO UPDATE SET
-      status = excluded.status, email = excluded.email, confidence = excluded.confidence,
-      detail = excluded.detail, fetched_at = excluded.fetched_at
+      status = excluded.status, email = excluded.email, name = excluded.name, title = excluded.title,
+      confidence = excluded.confidence, detail = excluded.detail, fetched_at = excluded.fetched_at
   `);
 
   const run = db.transaction((items: ContactResult[]) => {
@@ -52,6 +52,8 @@ export function storeContacts(db: Db, companyId: number, results: ContactResult[
         provider: item.provider,
         status: item.status,
         email: item.email,
+        name: item.name,
+        title: item.title,
         confidence: item.confidence,
         detail: item.detail,
         fetchedAt: item.fetchedAt,
@@ -65,6 +67,8 @@ interface ContactRow {
   provider: 'hunter' | 'apollo';
   status: ContactResult['status'];
   email: string | null;
+  name: string | null;
+  title: string | null;
   confidence: number | null;
   detail: string;
   fetched_at: string;
@@ -73,7 +77,7 @@ interface ContactRow {
 export function getStoredContacts(db: Db, companyId: number): ContactResult[] {
   const rows = db
     .prepare(
-      `SELECT provider, status, email, confidence, detail, fetched_at FROM contacts WHERE company_id = ?`,
+      `SELECT provider, status, email, name, title, confidence, detail, fetched_at FROM contacts WHERE company_id = ?`,
     )
     .all(companyId) as ContactRow[];
 
@@ -81,6 +85,8 @@ export function getStoredContacts(db: Db, companyId: number): ContactResult[] {
     provider: row.provider,
     status: row.status,
     email: row.email,
+    name: row.name,
+    title: row.title,
     confidence: row.confidence,
     detail: row.detail,
     fetchedAt: row.fetched_at,

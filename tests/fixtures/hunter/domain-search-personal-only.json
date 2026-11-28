@@ -1,0 +1,15 @@
+{
+  "data": {
+    "domain": "demo-ledger.test",
+    "emails": [
+      {
+        "value": "sam.example@demo-ledger.test",
+        "type": "personal",
+        "confidence": 74,
+        "first_name": "Sam",
+        "last_name": "Example",
+        "position": "Talent Acquisition Lead"
+      }
+    ]
+  }
+}

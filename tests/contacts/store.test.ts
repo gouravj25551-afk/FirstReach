@@ -42,6 +42,34 @@ describe('findAllContacts / storeContacts / getStoredContacts', () => {
     expect(stored.find((c) => c.provider === 'apollo')?.status).toBe('not_found');
   });
 
+  it('round-trips name and title through storeContacts/getStoredContacts', async () => {
+    db = openDb(':memory:');
+    const companyId = db
+      .prepare(`INSERT INTO companies (name, domain, created_at) VALUES (?, ?, ?)`)
+      .run('Demo Ledger Systems', 'demo-ledger.test', new Date().toISOString())
+      .lastInsertRowid as number;
+
+    const apolloFixture = loadFixtureJson('apollo/people-search-found.json');
+    const fetchImpl = (async (input: string | URL) => {
+      const url = input.toString();
+      return url.includes('hunter.io')
+        ? jsonResponse({ data: { emails: [] } })
+        : jsonResponse(apolloFixture);
+    }) as typeof fetch;
+
+    await findAllContacts(
+      db,
+      { HUNTER_API_KEY: 'hunter-key', APOLLO_API_KEY: 'apollo-key' },
+      { id: companyId, domain: 'demo-ledger.test' },
+      fetchImpl,
+    );
+
+    const stored = getStoredContacts(db, companyId);
+    const apollo = stored.find((c) => c.provider === 'apollo');
+    expect(apollo?.name).toBe('Jordan Example');
+    expect(apollo?.title).toBe('Talent Acquisition Lead');
+  });
+
   it('re-checking overwrites the same row instead of accumulating history', async () => {
     db = openDb(':memory:');
     const companyId = db

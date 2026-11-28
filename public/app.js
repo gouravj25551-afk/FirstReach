@@ -276,6 +276,32 @@ function buildCompanyTrustCard(data, cell, role) {
   });
   actions.appendChild(checkBtn);
 
+  const contactsResultEl = document.createElement('div');
+  contactsResultEl.className = 'contacts-result';
+
+  const contactsBtn = document.createElement('button');
+  contactsBtn.textContent = 'Find contacts';
+  contactsBtn.addEventListener('click', async () => {
+    contactsBtn.disabled = true;
+    contactsBtn.textContent = 'Finding…';
+    try {
+      const response = await fetch(`/api/companies/${role.companyId}/contacts/check`, {
+        method: 'POST',
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error ?? `Request failed (${response.status})`);
+      contactsResultEl.replaceChildren(buildContactsResult(data.contacts));
+      showToast('Contact lookup finished.', 'success');
+    } catch (error) {
+      showToast(error.message, 'error');
+      contactsResultEl.replaceChildren(muted(error.message));
+    } finally {
+      contactsBtn.disabled = false;
+      contactsBtn.textContent = 'Find contacts';
+    }
+  });
+  actions.appendChild(contactsBtn);
+
   // Manual-check links: always present, regardless of what the automated
   // check found — the point is letting the user confirm anything the tool
   // couldn't (missing key, dead fetch, robots.txt, or just never run yet),
@@ -296,7 +322,53 @@ function buildCompanyTrustCard(data, cell, role) {
   );
 
   card.appendChild(actions);
+  card.appendChild(contactsResultEl);
   return card;
+}
+
+/** "Add a key to .env" is shown only when every provider was skipped for
+ * that reason — if even one actually ran, show its real result instead. */
+function buildContactsResult(contacts) {
+  if (contacts.length > 0 && contacts.every((c) => c.status === 'skipped_no_key')) {
+    return muted('Add HUNTER_API_KEY or APOLLO_API_KEY to .env to enable contact lookup.');
+  }
+
+  const list = document.createElement('ul');
+  list.className = 'trust-breakdown';
+  for (const contact of contacts) {
+    const li = document.createElement('li');
+    const statusBadge = signalStatusBadge(contact.status);
+    const badge = document.createElement('span');
+    badge.className = `badge ${statusBadge.className}`;
+    badge.textContent = statusBadge.label;
+    li.appendChild(badge);
+
+    const providerLabel = contact.provider === 'hunter' ? 'Hunter' : 'Apollo';
+    if (contact.status === 'found') {
+      const bits = [contact.email];
+      if (contact.name) bits.push(contact.name);
+      if (contact.title) bits.push(contact.title);
+      if (contact.confidence !== null) bits.push(`${contact.confidence}% confidence`);
+      bits.push(`checked ${formatDate(contact.fetchedAt)}`);
+      li.appendChild(document.createTextNode(` ${providerLabel}: ${bits.join(', ')}`));
+    } else {
+      li.appendChild(document.createTextNode(` ${providerLabel}: ${contact.detail}`));
+    }
+    list.appendChild(li);
+  }
+  return list;
+}
+
+function muted(text) {
+  const p = document.createElement('p');
+  p.className = 'muted';
+  p.textContent = text;
+  return p;
+}
+
+function formatDate(iso) {
+  if (!iso) return '—';
+  return iso.slice(0, 10);
 }
 
 function buildBreakdownList(breakdown) {

@@ -9,7 +9,7 @@ describe('findContactHunter', () => {
     expect(result.detail).toMatch(/HUNTER_API_KEY/);
   });
 
-  it('prefers the generic company email over a personal one', async () => {
+  it('prefers the generic company email over a personal one, with no name attached', async () => {
     const fixture = loadFixtureJson('hunter/domain-search-found.json');
     const fetchImpl = (async () => jsonResponse(fixture)) as typeof fetch;
 
@@ -22,6 +22,20 @@ describe('findContactHunter', () => {
     expect(result.status).toBe('found');
     expect(result.email).toBe('info@example-fintech-labs.test');
     expect(result.confidence).toBe(97);
+    expect(result.name).toBeNull();
+    expect(result.title).toBeNull();
+  });
+
+  it("captures the matched person's name and title when only a personal address is on file", async () => {
+    const fixture = loadFixtureJson('hunter/domain-search-personal-only.json');
+    const fetchImpl = (async () => jsonResponse(fixture)) as typeof fetch;
+
+    const result = await findContactHunter('demo-ledger.test', { apiKey: 'test-key' }, fetchImpl);
+
+    expect(result.status).toBe('found');
+    expect(result.email).toBe('sam.example@demo-ledger.test');
+    expect(result.name).toBe('Sam Example');
+    expect(result.title).toBe('Talent Acquisition Lead');
   });
 
   it('reports not_found when Hunter has no emails for the domain', async () => {

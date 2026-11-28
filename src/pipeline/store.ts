@@ -134,6 +134,10 @@ function migrate(db: Db): void {
   // Companies found via the normal pipeline stay NULL here; their
   // provenance is on each of their roles' source_type instead.
   ensureColumn(db, 'companies', 'source', 'TEXT');
+  // The matched person's name/title, when a contact-finder provider gives
+  // one — null for a generic/company address with no associated person.
+  ensureColumn(db, 'contacts', 'name', 'TEXT');
+  ensureColumn(db, 'contacts', 'title', 'TEXT');
 
   // Hard rule, enforced at the database level (not just in application
   // code): a draft can only ever be marked "sent" if it was "approved"

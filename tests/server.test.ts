@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Server } from 'node:http';
 import { createServer, type ServerDeps } from '../src/server.js';
 import { openDb, storeRoles, type Db } from '../src/pipeline/store.js';
@@ -6,6 +6,7 @@ import { storeRunLog } from '../src/pipeline/run-log.js';
 import type { Env } from '../src/config/env.js';
 import type { AiProvider, CompletionRequest, CompletionResult } from '../src/ai/types.js';
 import type { VerifiedRole } from '../src/pipeline/types.js';
+import { loadFixtureJson } from './helpers/fixtures.js';
 
 const PROFILE_FIXTURE_PATH = new URL('./fixtures/profile/valid-profile.md', import.meta.url)
   .pathname;
@@ -84,6 +85,7 @@ let server: Server | undefined;
 afterEach(() => {
   server?.close();
   server = undefined;
+  vi.unstubAllGlobals();
 });
 
 async function listen(deps: ServerDeps): Promise<string> {
@@ -601,6 +603,98 @@ describe('createServer', () => {
     // API) with no fetchImpl override at the route level — exercising it
     // here would be a real network call. That path is covered at the unit
     // level instead, with an injected fetchImpl: tests/trust/company-trust.test.ts.
+  });
+
+  describe('/api/companies/:id/contacts/check', () => {
+    it('reports the friendly "add a key" message — no network call made — when neither key is set', async () => {
+      const deps = testDeps();
+      const { companyId } = seedRole(deps.db);
+      const baseUrl = await listen(deps);
+
+      // No global fetch stub installed at all: if the route tried to make a
+      // real network call here, it would hit the real internet and this
+      // test would hang/fail rather than silently pass.
+      const response = await fetch(`${baseUrl}/api/companies/${companyId}/contacts/check`, {
+        method: 'POST',
+      });
+      const body = await response.json();
+
+      expect(response.status).toBe(200);
+      expect(body.contacts).toHaveLength(2);
+      expect(body.contacts.every((c: { status: string }) => c.status === 'skipped_no_key')).toBe(
+        true,
+      );
+    });
+
+    it('returns found contacts from both providers when keys are set, using a stubbed fetch', async () => {
+      const deps = testDeps();
+      deps.env = {
+        ...deps.env,
+        HUNTER_API_KEY: 'hunter-test-key',
+        APOLLO_API_KEY: 'apollo-test-key',
+      };
+      const { companyId } = seedRole(deps.db);
+      const baseUrl = await listen(deps);
+
+      // The route's own fetch() calls (to Hunter/Apollo) and this test's
+      // fetch() calls (to its own local server) share the same global —
+      // anything addressed to our own baseUrl passes through to the real
+      // fetch; only outbound "external API" calls are faked.
+      const realFetch = globalThis.fetch;
+      const hunterFixture = loadFixtureJson('hunter/domain-search-found.json');
+      const apolloFixture = loadFixtureJson('apollo/people-search-found.json');
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async (input: string | URL, init?: RequestInit) => {
+          const url = input.toString();
+          if (url.startsWith(baseUrl)) return realFetch(input, init);
+          if (url.includes('hunter.io')) {
+            return new Response(JSON.stringify(hunterFixture), {
+              status: 200,
+              headers: { 'content-type': 'application/json' },
+            });
+          }
+          if (url.includes('apollo.io')) {
+            return new Response(JSON.stringify(apolloFixture), {
+              status: 200,
+              headers: { 'content-type': 'application/json' },
+            });
+          }
+          throw new Error(`Unexpected fetch in test: ${url}`);
+        }),
+      );
+
+      const response = await fetch(`${baseUrl}/api/companies/${companyId}/contacts/check`, {
+        method: 'POST',
+      });
+      const body = await response.json();
+
+      expect(response.status).toBe(200);
+      const hunter = body.contacts.find((c: { provider: string }) => c.provider === 'hunter');
+      const apollo = body.contacts.find((c: { provider: string }) => c.provider === 'apollo');
+      expect(hunter).toMatchObject({ status: 'found', email: 'info@example-fintech-labs.test' });
+      expect(apollo).toMatchObject({
+        status: 'found',
+        email: 'jordan@demo-ledger.test',
+        name: 'Jordan Example',
+        title: 'Talent Acquisition Lead',
+      });
+
+      // GET reads back exactly what was just stored, with no further network call.
+      vi.unstubAllGlobals();
+      const getResponse = await fetch(`${baseUrl}/api/companies/${companyId}/contacts`);
+      const getBody = await getResponse.json();
+      expect(getBody.contacts).toHaveLength(2);
+    });
+
+    it('returns 404 for an unknown company', async () => {
+      const deps = testDeps();
+      const baseUrl = await listen(deps);
+      const response = await fetch(`${baseUrl}/api/companies/999/contacts/check`, {
+        method: 'POST',
+      });
+      expect(response.status).toBe(404);
+    });
   });
 
   describe('/api/roles', () => {
