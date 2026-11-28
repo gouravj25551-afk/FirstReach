@@ -133,10 +133,45 @@ or on a role's own source page are allowed to appear in a drafted email.
 npm run dev   # starts the server on PORT (default 3000)
 ```
 
-Open `http://localhost:3000`, run a search, draft an email from a role, open
-`/approvals.html` to review it, then either click through to send (with
-`DRY_RUN=true` to start — nothing goes out, the composed email just prints)
-or run `npm run send` in another terminal.
+Open `http://localhost:3000` — you'll see the search page with a **Niche**
+and **Location** field. What happens next depends on `AI_PROVIDER`:
+
+**If `AI_PROVIDER=anthropic`:** type a niche (e.g. `fintech internships`) and
+a location (e.g. `Bangalore`), click **Search**, and wait — the request
+blocks until the whole pipeline finishes, then the page refreshes with
+whatever roles were found.
+
+**If `AI_PROVIDER=claude-code`:** click **Search** and the request will
+_appear_ to hang — this is normal. Behind the scenes the server just wrote a
+file like `.queue/plan/plan-<uuid>.request.json` and is polling for a
+response at the `responsePath` named inside it (every
+`AI_QUEUE_POLL_INTERVAL_MS`, 15 minutes by default before it gives up). Open
+a Claude Code session on this same project folder and either run
+`/niche-plan <niche> <location>` (reads the one pending request and writes
+the matching `.response.json`), or — if you're answering by hand — read that
+`request.json`, and write a `response.json` next to it shaped exactly like
+`{ "jobId": "<same id>", "data": { "queries": ["...", "..."] } }`. The
+pipeline picks it up within a couple of seconds, runs the `search` and
+`read` stages automatically (no AI needed for those), and then pauses again
+with a new file in `.queue/extract/` — same dance, this time with
+`/niche-extract` (or a hand-written response shaped like the schema in that
+request's `responseSchemaDescription`). Once that's answered, `verify` and
+`store` run automatically and the original request finally completes —
+expand **Browse stored companies & filters** and click **Apply filters** to
+see what landed in the database, including the source link and apply link
+for every role.
+
+From there: click **Create draft** on a role (same `.queue/draft/` dance if
+you're on `claude-code`), open `/approvals.html` to see it sitting as
+`status: draft` — nothing is sent yet — and review the subject/body against
+the **Open source page** / **Open apply page** links before deciding
+anything. With `DRY_RUN=true` (the default you copied from `.env.example`),
+clicking through to send only ever prints the composed email to the
+console; nothing leaves your machine until you flip that to `false` and
+confirm a real send. `/runs.html` keeps a log of every search you've run —
+queries, pages read, roles found, and every dropped role with the reason —
+so you can always see exactly what the tool did and why a given page didn't
+turn into a role.
 
 ## Configuration reference
 
