@@ -15,7 +15,7 @@ function fakeFetch(): typeof fetch {
     }
     if (url.hostname === 'hn.algolia.com') {
       const tags = url.searchParams.get('tags') ?? '';
-      if (tags === 'story') return jsonResponse(hnStoryFixture);
+      if (tags === 'story,author_whoishiring') return jsonResponse(hnStoryFixture);
       if (tags.startsWith('comment,')) return jsonResponse(hnCommentFixture);
     }
     return notFoundResponse();
@@ -68,6 +68,30 @@ describe('search', () => {
 
     expect(googleAttempts).toBe(2);
     expect(results.some((r) => r.source === 'google')).toBe(true);
+  });
+
+  it('ignores unofficial "who is hiring"-titled threads that are not from the whoishiring bot', async () => {
+    const fetchImpl = (async (input: string | URL) => {
+      const url = new URL(input.toString());
+      if (url.hostname === 'hn.algolia.com') {
+        const tags = url.searchParams.get('tags') ?? '';
+        // Only the bot-scoped query should ever be issued; a plain "story"
+        // query (which could surface a parody/meta thread with a matching
+        // title but almost no comments) must never be requested.
+        if (tags === 'story') {
+          return jsonResponse({
+            hits: [{ objectID: '1', title: 'Ask HN: Who Is Hiring? (parody edition)' }],
+          });
+        }
+        if (tags === 'story,author_whoishiring') return jsonResponse(hnStoryFixture);
+        if (tags.startsWith('comment,')) return jsonResponse(hnCommentFixture);
+      }
+      return notFoundResponse();
+    }) as typeof fetch;
+
+    const results = await search(['fintech internship Bangalore'], { fetchImpl });
+    const hnResult = results.find((r) => r.source === 'hn');
+    expect(hnResult?.url).toBe('https://news.ycombinator.com/item?id=99999042');
   });
 
   it('degrades to no HN results (not a thrown error) when HN keeps failing', async () => {

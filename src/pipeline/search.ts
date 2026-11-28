@@ -128,9 +128,12 @@ async function searchHackerNews(
 }
 
 async function findWhoIsHiringStoryId(fetchImpl: typeof fetch): Promise<string | null> {
+  // Scope to the official "whoishiring" bot account, not just a title match —
+  // other users occasionally post unofficial "who is hiring"-titled threads
+  // (parodies, meta-discussion) that sort above the real monthly megathread
+  // by date but have a handful of comments instead of hundreds.
   const url = new URL(HN_ALGOLIA_BASE);
-  url.searchParams.set('tags', 'story');
-  url.searchParams.set('query', 'Who is hiring');
+  url.searchParams.set('tags', 'story,author_whoishiring');
 
   const response = await fetchWithRetry(
     'HN "Who is hiring" story lookup',
@@ -140,6 +143,8 @@ async function findWhoIsHiringStoryId(fetchImpl: typeof fetch): Promise<string |
   if (!response || !response.ok) return null;
 
   const body = (await response.json()) as { hits?: Array<{ objectID: string; title?: string }> };
-  const hit = (body.hits ?? []).find((h) => h.title?.toLowerCase().includes('who is hiring'));
+  const hit = (body.hits ?? []).find((h) =>
+    h.title?.toLowerCase().startsWith('ask hn: who is hiring'),
+  );
   return hit?.objectID ?? null;
 }
