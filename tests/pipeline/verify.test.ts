@@ -58,6 +58,48 @@ describe('verify', () => {
     expect(result[0]?.title).toBe('First Posting');
   });
 
+  it('gives two different companies distinct domains even when both apply via the same shared ATS host', async () => {
+    const roles = [
+      role({
+        company: 'Prior Labs',
+        apply_url: 'https://jobs.ashbyhq.com/prior-labs',
+      }),
+      role({
+        company: 'Oscilar',
+        apply_url: 'https://jobs.ashbyhq.com/oscilar',
+      }),
+    ];
+    const result = await verify(roles, {
+      fetchImpl: fetchReturning(new Set(roles.map((r) => r.apply_url))),
+    });
+
+    expect(result).toHaveLength(2);
+    const domains = result.map((r) => r.domain);
+    expect(domains).toEqual(['jobs.ashbyhq.com/prior-labs', 'jobs.ashbyhq.com/oscilar']);
+    expect(new Set(domains).size).toBe(2);
+  });
+
+  it('disambiguates ycombinator.com job links by the company slug, not the shared hostname', async () => {
+    const roles = [
+      role({
+        company: 'MixRank',
+        apply_url: 'https://www.ycombinator.com/companies/mixrank/jobs/abc123',
+      }),
+      role({
+        company: 'Subimage',
+        apply_url: 'https://www.ycombinator.com/companies/subimage/jobs/def456',
+      }),
+    ];
+    const result = await verify(roles, {
+      fetchImpl: fetchReturning(new Set(roles.map((r) => r.apply_url))),
+    });
+
+    expect(result.map((r) => r.domain)).toEqual([
+      'www.ycombinator.com/mixrank',
+      'www.ycombinator.com/subimage',
+    ]);
+  });
+
   it('never fetches a blocked domain, and marks it manual-apply instead of dropping it', async () => {
     let fetchCalled = false;
     const fetchImpl = (async () => {
