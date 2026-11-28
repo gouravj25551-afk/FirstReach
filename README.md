@@ -326,8 +326,10 @@ check found, so you can verify or double-check anything yourself.
 
 ### Career page reader
 
-`POST /api/companies/:id/career-page` with `{ "url": "<careers page URL>" }`
-reads that one page (never automatic, never a crawl of the whole site) and
+On the search page, each company card has a "Company's careers page URL"
+field — paste a URL and click **Read page**. Under the hood that calls
+`POST /api/companies/:id/career-page` with `{ "url": "<careers page URL>" }`,
+which reads that one page (never automatic, never a crawl of the whole site) and
 runs it through the same AI `extract` → `verify` → store pipeline as the
 main search, so roles found this way get the same link-verification and
 de-duplication. It responds with a `status` instead of guessing when there's
@@ -344,7 +346,9 @@ nothing safe to extract:
 
 ### Contact finders
 
-`POST /api/companies/:id/contacts/check` calls both Hunter.io (domain
+Click **Find contacts** on a company card (next to "Check trust signals")
+to run this. Under the hood that calls
+`POST /api/companies/:id/contacts/check`, which calls both Hunter.io (domain
 search) and Apollo.io (people search, filtered to recruiting/HR/founder
 titles) for that company's domain, using **your own** `HUNTER_API_KEY` /
 `APOLLO_API_KEY` from `.env`. Either is independently skipped — not an
@@ -428,7 +432,7 @@ npm run build          # compile TypeScript to dist/
 npm start              # run the compiled build
 npm run send           # interactive send: lists what's approved and ready, asks before sending
 npm run load-yc-seed   # load yc-seed.csv/.json into the database (see "YC seed list")
-npm test               # run the test suite (vitest, 250+ tests, no real network calls)
+npm test               # run the test suite (vitest, 300+ tests, no real network calls)
 npm run test:watch     # same, in watch mode
 npm run lint           # eslint .
 npm run format         # prettier --write .
@@ -461,9 +465,17 @@ conventions, and the rule for adding new data sources.
 
 **Done (v0.2):**
 
-- Phase 6 — contact finders (Hunter, Apollo), the career page reader, and
-  the user-maintained YC seed list (`yc_presence` now reads it instead of
-  always reporting `unknown`)
+- Phase 6 — contact finders (Hunter, Apollo) and the career page reader,
+  each with a UI entry point on the company card ("Find contacts" /
+  paste-a-careers-URL, next to "Check trust signals"); the user-maintained
+  YC seed list (`yc_presence` reads it instead of always reporting
+  `unknown`, and a seed-list company with no role yet still shows up in
+  "Browse stored companies" as "No roles yet", trust-checkable like any
+  other company)
+- Phase 7 — reliability and quality: retry-with-backoff for search and
+  fetch, a last-run log (`/runs.html` — queries, pages read, roles
+  found/dropped and why), idempotent draft creation (re-requesting a draft
+  for a role returns the existing one), and `npm run doctor`
 
 **Planned:**
 
@@ -473,8 +485,6 @@ conventions, and the rule for adding new data sources.
 - A real DPIIT/Startup India lookup, if a public API ever exists
 - Additional trust signals and data sources, following the checklist in
   [`docs/ADDING_A_SOURCE.md`](docs/ADDING_A_SOURCE.md)
-- Phase 7 — reliability and quality (retry/backoff, a last-run log,
-  idempotent pipeline stages, `npm run doctor`)
 
 ## Contributing
 
