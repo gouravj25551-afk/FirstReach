@@ -556,11 +556,12 @@ async function loadFilteredRoles() {
 
 function buildFilteredRow(role) {
   const row = document.createElement('tr');
+  if (role.hasRole === false) row.className = 'no-role-row';
   row.appendChild(textCell(role.companyName));
   row.appendChild(textCell(role.title));
   row.appendChild(textCell(role.location ?? '—'));
   row.appendChild(textCell(role.source ?? '—'));
-  row.appendChild(linkCell(role.applyUrl, 'Apply'));
+  row.appendChild(role.applyUrl ? linkCell(role.applyUrl, 'Apply') : textCell('—'));
   row.appendChild(textCell(role.hasDraft ? 'Yes' : 'No'));
   row.appendChild(trustCell(role));
   return row;
