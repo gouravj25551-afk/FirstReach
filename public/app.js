@@ -323,6 +323,7 @@ function buildCompanyTrustCard(data, cell, role) {
 
   card.appendChild(actions);
   card.appendChild(contactsResultEl);
+  card.appendChild(buildCareerPageSection(role));
   return card;
 }
 
@@ -357,6 +358,88 @@ function buildContactsResult(contacts) {
     list.appendChild(li);
   }
   return list;
+}
+
+function buildCareerPageSection(role) {
+  const section = document.createElement('div');
+  section.className = 'career-page-section';
+
+  const inputId = `career-url-${role.companyId}`;
+  const label = document.createElement('label');
+  label.htmlFor = inputId;
+  label.textContent = "Company's careers page URL";
+
+  const input = document.createElement('input');
+  input.type = 'url';
+  input.id = inputId;
+  input.placeholder = 'https://company.example.com/careers';
+
+  const submitBtn = document.createElement('button');
+  submitBtn.type = 'button';
+  submitBtn.textContent = 'Read page';
+
+  const resultEl = document.createElement('div');
+
+  submitBtn.addEventListener('click', async () => {
+    const url = input.value.trim();
+    if (!url) return;
+    submitBtn.disabled = true;
+    submitBtn.textContent = 'Reading…';
+    resultEl.replaceChildren();
+    try {
+      const response = await fetch(`/api/companies/${role.companyId}/career-page`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ url }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error ?? `Request failed (${response.status})`);
+      resultEl.replaceChildren(buildCareerPageResult(data));
+      showToast(
+        data.status === 'ok'
+          ? `Found ${data.roles.length} role(s) on the page.`
+          : `Could not read the page: ${data.detail}`,
+        data.status === 'ok' ? 'success' : 'error',
+      );
+    } catch (error) {
+      showToast(error.message, 'error');
+      resultEl.replaceChildren(muted(error.message));
+    } finally {
+      submitBtn.disabled = false;
+      submitBtn.textContent = 'Read page';
+    }
+  });
+
+  section.append(label, input, submitBtn, resultEl);
+  return section;
+}
+
+function buildCareerPageResult(data) {
+  if (data.status !== 'ok') {
+    return muted(data.detail);
+  }
+  if (data.roles.length === 0) {
+    return muted('Page read, but no roles were found on it.');
+  }
+
+  const list = document.createElement('ul');
+  list.className = 'trust-breakdown';
+  for (const role of data.roles) {
+    const li = document.createElement('li');
+    li.appendChild(document.createTextNode(`${role.title} — `));
+    li.appendChild(linkTag(role.sourceUrl, 'source'));
+    list.appendChild(li);
+  }
+  return list;
+}
+
+function linkTag(url, label) {
+  const link = document.createElement('a');
+  link.href = url;
+  link.textContent = label;
+  link.target = '_blank';
+  link.rel = 'noopener noreferrer';
+  return link;
 }
 
 function muted(text) {

@@ -6,7 +6,7 @@ import { storeRunLog } from '../src/pipeline/run-log.js';
 import type { Env } from '../src/config/env.js';
 import type { AiProvider, CompletionRequest, CompletionResult } from '../src/ai/types.js';
 import type { VerifiedRole } from '../src/pipeline/types.js';
-import { loadFixtureJson } from './helpers/fixtures.js';
+import { loadFixtureJson, loadFixtureText } from './helpers/fixtures.js';
 
 const PROFILE_FIXTURE_PATH = new URL('./fixtures/profile/valid-profile.md', import.meta.url)
   .pathname;
@@ -697,6 +697,125 @@ describe('createServer', () => {
     });
   });
 
+  describe('/api/companies/:id/career-page', () => {
+    it('rejects an invalid URL before ever touching the network', async () => {
+      const deps = testDeps();
+      const { companyId } = seedRole(deps.db);
+      const baseUrl = await listen(deps);
+
+      const response = await fetch(`${baseUrl}/api/companies/${companyId}/career-page`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ url: 'not-a-url' }),
+      });
+      expect(response.status).toBe(400);
+    });
+
+    it('extracts and stores roles from a readable page, using a stubbed fetch + AI provider', async () => {
+      const careersHtml = loadFixtureText('pages/acme-careers.html');
+      const deps = testDeps();
+      const { companyId } = seedRole(deps.db);
+      deps.providers.extract = {
+        name: 'stub-extract',
+        complete: async <T>(request: CompletionRequest<T>): Promise<CompletionResult<T>> => ({
+          data: request.schema.parse([
+            {
+              company: 'Acme Fintech',
+              title: 'Fintech Backend Intern',
+              location: 'Bangalore, India',
+              apply_url: 'https://acme-fintech.example.com/careers/apply/123',
+              date_posted: '2026-11-01',
+              source_url: 'https://acme-fintech.example.com/careers',
+            },
+          ]) as T,
+          usage: { inputTokens: 1, outputTokens: 1, costUsd: 0 },
+        }),
+      };
+      const baseUrl = await listen(deps);
+      const realFetch = globalThis.fetch;
+
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async (input: string | URL, init?: RequestInit) => {
+          const raw = input.toString();
+          if (raw.startsWith(baseUrl)) return realFetch(input, init);
+          const url = new URL(raw);
+          if (url.pathname === '/robots.txt') return new Response('not found', { status: 404 });
+          if (url.pathname === '/careers') {
+            return new Response(careersHtml, {
+              status: 200,
+              headers: { 'content-type': 'text/html' },
+            });
+          }
+          if (url.pathname === '/careers/apply/123') {
+            // verify()'s HEAD-then-GET apply-link check
+            return new Response(null, { status: 200 });
+          }
+          throw new Error(`Unexpected fetch in test: ${raw}`);
+        }),
+      );
+
+      const response = await fetch(`${baseUrl}/api/companies/${companyId}/career-page`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ url: 'https://acme-fintech.example.com/careers' }),
+      });
+      const body = await response.json();
+
+      expect(response.status).toBe(200);
+      expect(body.status).toBe('ok');
+      expect(body.roles).toHaveLength(1);
+      expect(body.roles[0]).toMatchObject({
+        title: 'Fintech Backend Intern',
+        sourceUrl: 'https://acme-fintech.example.com/careers',
+      });
+    });
+
+    it('reports client_rendered (not a guess, not an error) for a page with no static content', async () => {
+      const clientRenderedHtml = loadFixtureText('pages/client-rendered-careers.html');
+      const deps = testDeps();
+      const { companyId } = seedRole(deps.db);
+      const baseUrl = await listen(deps);
+      const realFetch = globalThis.fetch;
+
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async (input: string | URL, init?: RequestInit) => {
+          const raw = input.toString();
+          if (raw.startsWith(baseUrl)) return realFetch(input, init);
+          const url = new URL(raw);
+          if (url.pathname === '/robots.txt') return new Response('not found', { status: 404 });
+          return new Response(clientRenderedHtml, {
+            status: 200,
+            headers: { 'content-type': 'text/html' },
+          });
+        }),
+      );
+
+      const response = await fetch(`${baseUrl}/api/companies/${companyId}/career-page`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ url: 'https://spa-co.example.com/careers' }),
+      });
+      const body = await response.json();
+
+      expect(response.status).toBe(200);
+      expect(body.status).toBe('client_rendered');
+      expect(body.roles).toEqual([]);
+      expect(body.detail).toMatch(/client-rendered/);
+    });
+
+    it('returns 404 for an unknown company', async () => {
+      const deps = testDeps();
+      const baseUrl = await listen(deps);
+      const response = await fetch(`${baseUrl}/api/companies/999/career-page`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ url: 'https://example.com/careers' }),
+      });
+      expect(response.status).toBe(404);
+    });
+  });
   describe('/api/roles', () => {
     it('returns stored roles, filterable by hiring status and location in SQL', async () => {
       const deps = testDeps();
