@@ -509,6 +509,10 @@ th {
   background: var(--color-danger-bg);
   color: var(--color-danger-badge-text);
 }
+.toast > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 .toast-dismiss {
   background: transparent;
   border: none;
